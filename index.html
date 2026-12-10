@@ -1,0 +1,986 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#101820">
+<title>M88 제미나이 통역·메뉴</title>
+<style>
+  :root {
+    --bg: #101820;
+    --surface: #1b2733;
+    --surface-2: #24313d;
+    --line: #33434f;
+    --text: #f2f6f8;
+    --muted: #b4c2cc;
+    --accent: #34c7a3;
+    --accent-dark: #0e8c73;
+    --warn: #ffb74d;
+    --bad: #ff6b6b;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+    font-size: 17px;
+    line-height: 1.5;
+    padding: 14px 14px calc(28px + env(safe-area-inset-bottom));
+    max-width: 720px;
+    margin: 0 auto;
+  }
+  header { padding: 6px 2px 14px; }
+  h1 { font-size: 23px; margin: 0 0 2px; letter-spacing: -0.4px; }
+  .sub { color: var(--muted); font-size: 14px; margin: 0; }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 14px;
+    margin-bottom: 12px;
+  }
+  .card h2 {
+    font-size: 15px;
+    color: var(--muted);
+    font-weight: 600;
+    margin: 0 0 10px;
+    letter-spacing: 0.2px;
+  }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row > * { min-width: 0; }
+  .grow { flex: 1 1 auto; }
+  .status-line {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  #bleStatus { font-weight: 700; font-size: 17px; }
+  #battery { color: var(--accent); font-weight: 700; }
+  button {
+    font-family: inherit;
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--text);
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 14px 16px;
+    min-height: 54px;
+    cursor: pointer;
+    transition: transform 0.06s ease, background 0.15s ease;
+  }
+  button:active { transform: scale(0.985); }
+  button:disabled { opacity: 0.45; }
+  button.primary {
+    background: var(--accent);
+    color: #06231d;
+    border-color: var(--accent);
+    width: 100%;
+    font-size: 19px;
+    min-height: 66px;
+    margin: 4px 0 10px;
+  }
+  button.primary.listening { background: var(--bad); border-color: var(--bad); color: #2a0a0a; }
+  button.tonal {
+    background: #21323a;
+    border-color: #2d4550;
+    flex: 1 1 0;
+    font-size: 16px;
+    min-height: 60px;
+    padding: 12px 8px;
+    line-height: 1.3;
+  }
+  button.small { font-size: 15px; min-height: 48px; padding: 10px 14px; font-weight: 600; }
+  button.ghost { background: transparent; border-color: transparent; color: var(--muted); font-weight: 600; }
+  input[type="password"], input[type="text"], select {
+    width: 100%;
+    font-family: inherit;
+    font-size: 16px;
+    color: var(--text);
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 14px 12px;
+    min-height: 52px;
+  }
+  select { appearance: none; -webkit-appearance: none; }
+  label.field { display: block; font-size: 13px; color: var(--muted); margin: 0 0 6px; }
+  .hint { color: var(--muted); font-size: 13px; margin: 8px 2px 0; }
+  .hint a { color: var(--accent); }
+  #result {
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 14px;
+    min-height: 150px;
+    max-height: 46vh;
+    overflow: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+    font-size: 18px;
+    line-height: 1.6;
+    margin: 0;
+    font-family: inherit;
+  }
+  #log {
+    margin: 8px 0 0;
+    font-size: 12px;
+    color: var(--muted);
+    max-height: 110px;
+    overflow: auto;
+    white-space: pre-wrap;
+    display: none;
+  }
+  #log.show { display: block; }
+  .badge {
+    display: inline-block;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--surface-2);
+    color: var(--muted);
+    border: 1px solid var(--line);
+  }
+  .badge.on { color: #06231d; background: var(--accent); border-color: var(--accent); }
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: calc(18px + env(safe-area-inset-bottom));
+    transform: translateX(-50%) translateY(20px);
+    background: #f2f6f8;
+    color: #101820;
+    font-size: 15px;
+    font-weight: 600;
+    padding: 12px 18px;
+    border-radius: 12px;
+    max-width: 88vw;
+    text-align: center;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+    z-index: 50;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  .warnbox {
+    border: 1px solid #4a3c1f;
+    background: #241f14;
+    color: var(--warn);
+    border-radius: 12px;
+    padding: 10px 12px;
+    font-size: 13px;
+    margin-bottom: 12px;
+    display: none;
+  }
+  .warnbox.show { display: block; }
+  details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+  .sep { height: 1px; background: var(--line); margin: 12px 0; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>👓 M88 제미나이</h1>
+  <p class="sub">여행 통역 + 메뉴·간판 사진 안내 · gemini-2.5-flash</p>
+</header>
+
+<div class="warnbox" id="fileWarn">
+  이 파일을 <b>파일 앱에서 바로 열면</b> 블루투스·구글 서버 연결이 막힐 수 있습니다.
+  크롬 주소창에 <b>https://</b> 로 시작하는 주소(웹에 올린 주소)로 열면 모든 기능이 동작합니다.
+  인터넷 주소가 없으면 통역·메뉴 기능만이라도 먼저 시험해 보세요.
+</div>
+
+<section class="card">
+  <h2>1 · 안경 연결</h2>
+  <div class="status-line">
+    <span id="bleStatus">안경 연결 안 됨</span>
+    <span id="battery">배터리 —</span>
+  </div>
+  <div class="row" style="gap:8px;">
+    <button id="btnConnect" class="small grow">안경 찾기</button>
+    <button id="btnBattery" class="small">배터리</button>
+  </div>
+  <div class="row" style="margin-top:8px;">
+    <span class="badge" id="aiBadge">AI 버튼 —</span>
+    <span class="badge" id="fileBadge">사진 0장</span>
+  </div>
+  <p class="hint">웹 블루투스는 <b>크롬</b>에서만 됩니다. 안경 전원을 켜고 [안경 찾기] → 목록에서 <b>M88Pro</b> 선택.</p>
+</section>
+
+<section class="card">
+  <h2>2 · Gemini API 키</h2>
+  <label class="field" for="apiKey">키 (AIza… 로 시작)</label>
+  <div class="row">
+    <input id="apiKey" class="grow" type="password" autocomplete="off" spellcheck="false" placeholder="AIza…">
+    <button id="btnSaveKey" class="small">저장</button>
+  </div>
+  <p class="hint">발급: <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> → Create API key. 키는 이 폰 브라우저에만 저장됩니다.</p>
+</section>
+
+<section class="card">
+  <h2>3 · 쓰기</h2>
+  <label class="field" for="targetLang">상대 언어</label>
+  <select id="targetLang">
+    <option value="auto">자동 (한국어→영어 / 외국어→한국어)</option>
+    <option value="en">영어</option>
+    <option value="ja">일본어</option>
+    <option value="zh">중국어</option>
+    <option value="vi">베트남어</option>
+    <option value="th">태국어</option>
+    <option value="ko">한국어 (외국어→한국어)</option>
+  </select>
+
+  <button id="btnListen" class="primary" style="margin-top:14px;">🗣️ 통역 시작</button>
+
+  <div class="row">
+    <button id="btnGallery" class="tonal">📸 메뉴·안내<br><span style="font-weight:400;font-size:13px;">갤러리·안경 사진</span></button>
+    <button id="btnCamera" class="tonal">📷 사진 찍기<br><span style="font-weight:400;font-size:13px;">폰 카메라</span></button>
+  </div>
+  <input id="fileGallery" type="file" accept="image/*" style="display:none;">
+  <input id="fileCamera" type="file" accept="image/*" capture="environment" style="display:none;">
+  <p class="hint">안경 앱(wheat pro)이 찍은 사진은 폰 <b>Pictures</b> 폴더에 있습니다. [갤러리]에서 고르세요.</p>
+</section>
+
+<section class="card">
+  <h2>결과</h2>
+  <pre id="result">여기에 통역·안내 결과가 나옵니다.
+
+① 안경을 연결하고(선택) ② Gemini 키를 저장한 뒤
+③ 통역 시작 또는 메뉴·안내를 눌러 보세요.</pre>
+  <div class="row" style="margin-top:10px;">
+    <button id="btnSpeak" class="small grow">🔊 다시 듣기</button>
+    <button id="btnClear" class="small ghost">지우기</button>
+  </div>
+</section>
+
+<section class="card">
+  <details>
+    <summary>연결 로그 보기</summary>
+    <pre id="log"></pre>
+  </details>
+</section>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  // ---------------------------------------------------------------- 상수
+  var MODEL = 'gemini-2.5-flash';
+  var ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models/' + MODEL + ':generateContent';
+  var STORAGE_KEY = 'm88_gemini_key';
+  var STORAGE_TARGET = 'm88_target_lang';
+
+  function uuid16(short) { return '0000' + short + '-0000-1000-8000-00805f9b34fb'; }
+
+  var CH = {
+    cmdWrite: uuid16('33f3'),
+    cmdNotify: uuid16('33f4'),
+    rawWrite: uuid16('33f5'),
+    rawNotify: uuid16('33f6')
+  };
+
+  // 33f3~33f6 이 어느 서비스에 들어 있는지 알 수 없어 후보를 모두 허용 목록에 넣는다.
+  var CANDIDATE_SERVICES = ['33f0', '33f1', '33f2', '33f3', '33f4', '33f5', '33f6', 'ea01', 'ea02', 'ea05', 'ea06']
+    .map(uuid16);
+
+  var AI_PREFIX = [0x01, 0x00, 0x01, 0x00, 0x01, 0x00, 0x01, 0x00];
+  var AI_END = [0x02, 0x00, 0xCC, 0xDD, 0x09, 0x00, 0x00, 0x00];
+
+  var LANG_NAME = {
+    ko: '한국어', en: '영어', ja: '일본어', zh: '중국어', vi: '베트남어', th: '태국어'
+  };
+  var TTS_TAG = {
+    ko: 'ko-KR', en: 'en-US', ja: 'ja-JP', zh: 'zh-CN', vi: 'vi-VN', th: 'th-TH'
+  };
+
+  // ---------------------------------------------------------------- DOM
+  function $(id) { return document.getElementById(id); }
+
+  var elBleStatus = $('bleStatus');
+  var elBattery = $('battery');
+  var elAiBadge = $('aiBadge');
+  var elFileBadge = $('fileBadge');
+  var elApiKey = $('apiKey');
+  var elTarget = $('targetLang');
+  var elResult = $('result');
+  var elLog = $('log');
+  var elToast = $('toast');
+  var btnConnect = $('btnConnect');
+  var btnListen = $('btnListen');
+
+  var lastSpoken = '';
+  var lastSpokenLang = 'ko-KR';
+
+  // ---------------------------------------------------------------- 상태
+  var device = null;
+  var server = null;
+  var cmdWriteCh = null;
+  var cmdNotifyCh = null;
+  var rawWriteCh = null;
+  var rawNotifyCh = null;
+  var bleConnected = false;
+  var listening = false;
+  var busy = false;
+  var recognition = null;
+  var logLines = [];
+
+  // ---------------------------------------------------------------- 유틸
+  var toastTimer = null;
+  function toast(text) {
+    elToast.textContent = text;
+    elToast.className = 'toast show';
+    if (toastTimer) { clearTimeout(toastTimer); }
+    toastTimer = setTimeout(function () {
+      elToast.className = 'toast';
+    }, 2600);
+  }
+
+  function log(text) {
+    var d = new Date();
+    var hh = ('0' + d.getHours()).slice(-2);
+    var mm = ('0' + d.getMinutes()).slice(-2);
+    var ss = ('0' + d.getSeconds()).slice(-2);
+    logLines.push(hh + ':' + mm + ':' + ss + '  ' + text);
+    while (logLines.length > 60) { logLines.shift(); }
+    if (elLog) { elLog.textContent = logLines.join('\n'); elLog.scrollTop = elLog.scrollHeight; }
+  }
+
+  function setStatus(text) { elBleStatus.textContent = text; }
+
+  function showResult(text) {
+    elResult.textContent = text;
+    elResult.scrollTop = 0;
+  }
+
+  function hexOf(bytes) {
+    var out = [];
+    for (var i = 0; i < bytes.length && i < 24; i++) {
+      out.push(('0' + bytes[i].toString(16).toUpperCase()).slice(-2));
+    }
+    return out.join(' ');
+  }
+
+  function langName(code) {
+    var key = String(code || '').toLowerCase();
+    return LANG_NAME[key] || '기타';
+  }
+
+  function ttsTag(code) {
+    var key = String(code || '').toLowerCase();
+    return TTS_TAG[key] || 'ko-KR';
+  }
+
+  // ---------------------------------------------------------------- 설정 저장
+  function savedKey() {
+    try { return (localStorage.getItem(STORAGE_KEY) || '').trim(); } catch (e) { return ''; }
+  }
+
+  function requireKey() {
+    var key = savedKey();
+    if (!key) {
+      toast('Gemini API 키를 먼저 저장해 주세요');
+      elApiKey.focus();
+      return '';
+    }
+    return key;
+  }
+
+  elApiKey.value = savedKey();
+  $('btnSaveKey').onclick = function () {
+    var value = elApiKey.value.trim();
+    try { localStorage.setItem(STORAGE_KEY, value); } catch (e) { /* 저장 실패 무시 */ }
+    toast(value ? '키를 저장했습니다' : '키를 지웠습니다');
+  };
+
+  try {
+    var savedTarget = localStorage.getItem(STORAGE_TARGET);
+    if (savedTarget) { elTarget.value = savedTarget; }
+  } catch (e2) { /* 무시 */ }
+  elTarget.onchange = function () {
+    try { localStorage.setItem(STORAGE_TARGET, elTarget.value); } catch (e3) { /* 무시 */ }
+  };
+
+  // ---------------------------------------------------------------- 블루투스
+  function isBluetoothAvailable() {
+    return !!(navigator.bluetooth && navigator.bluetooth.requestDevice);
+  }
+
+  if (location.protocol === 'file:' || location.protocol === 'content:') {
+    $('fileWarn').className = 'warnbox show';
+  }
+
+  btnConnect.onclick = function () {
+    if (bleConnected) { disconnectGlasses(); return; }
+    connectGlasses();
+  };
+
+  function connectGlasses() {
+    if (!isBluetoothAvailable()) {
+      toast('이 브라우저는 웹 블루투스를 지원하지 않습니다. 크롬에서 열어 주세요.');
+      return;
+    }
+    setStatus('안경 찾는 중…');
+    log('requestDevice 시작');
+    navigator.bluetooth.requestDevice({
+      filters: [{ namePrefix: 'M88' }, { name: 'M88Pro' }],
+      optionalServices: CANDIDATE_SERVICES
+    }).then(function (dev) {
+      device = dev;
+      log('선택된 기기: ' + (dev.name || '(이름 없음)') + ' / ' + dev.id);
+      setStatus('연결 중…');
+      device.addEventListener('gattserverdisconnected', onDisconnected);
+      return device.gatt.connect();
+    }).then(function (srv) {
+      server = srv;
+      log('GATT 연결됨 — 서비스 확인');
+      return server.getPrimaryServices();
+    }).then(function (services) {
+      var jobs = [];
+      log('서비스 ' + services.length + '개 발견');
+      services.forEach(function (svc) {
+        jobs.push(svc.getCharacteristics().then(function (chars) {
+          chars.forEach(function (ch) {
+            var u = ch.uuid.toLowerCase();
+            log('  char ' + u + ' props=' + JSON.stringify(ch.properties));
+            if (u === CH.cmdWrite) { cmdWriteCh = ch; }
+            if (u === CH.cmdNotify) { cmdNotifyCh = ch; }
+            if (u === CH.rawWrite) { rawWriteCh = ch; }
+            if (u === CH.rawNotify) { rawNotifyCh = ch; }
+          });
+        }, function () { /* 접근 불가 서비스 무시 */ }));
+      });
+      return Promise.all(jobs);
+    }).then(function () {
+      if (!cmdWriteCh) {
+        throw new Error('명령 채널(33f3)을 찾지 못했습니다');
+      }
+      var chain = Promise.resolve();
+      if (cmdNotifyCh) {
+        chain = chain.then(function () {
+          cmdNotifyCh.addEventListener('characteristicvaluechanged', onCmdNotify);
+          return cmdNotifyCh.startNotifications();
+        }).then(function () { log('33f4 알림 켜짐'); });
+      }
+      if (rawNotifyCh) {
+        chain = chain.then(function () {
+          rawNotifyCh.addEventListener('characteristicvaluechanged', onRawNotify);
+          return rawNotifyCh.startNotifications();
+        }).then(function () { log('33f6 알림 켜짐'); });
+      }
+      return chain;
+    }).then(function () {
+      bleConnected = true;
+      btnConnect.textContent = '연결 끊기';
+      setStatus('M88Pro 연결됨');
+      log('연결 완료 — 배터리 조회');
+      queryBattery();
+      requestFileCount();
+    }).catch(function (err) {
+      log('연결 실패: ' + (err && err.message ? err.message : err));
+      setStatus('연결 실패');
+      if (err && err.name === 'NotFoundError') {
+        toast('기기를 고르지 않았습니다');
+      } else {
+        toast('연결 실패: ' + (err && err.message ? err.message : '알 수 없는 오류'));
+      }
+    });
+  }
+
+  function disconnectGlasses() {
+    try {
+      if (device && device.gatt && device.gatt.connected) { device.gatt.disconnect(); }
+    } catch (e) { /* 무시 */ }
+    bleConnected = false;
+    btnConnect.textContent = '안경 찾기';
+    setStatus('안경 연결 안 됨');
+    elBattery.textContent = '배터리 —';
+    cmdWriteCh = null; cmdNotifyCh = null; rawWriteCh = null; rawNotifyCh = null;
+  }
+
+  function onDisconnected() {
+    bleConnected = false;
+    btnConnect.textContent = '안경 찾기';
+    setStatus('연결 끊김');
+    elBattery.textContent = '배터리 —';
+    log('gattserverdisconnected');
+  }
+
+  function writeCmd(bytes) {
+    if (!cmdWriteCh) { return Promise.reject(new Error('명령 채널이 없습니다')); }
+    var buf = new Uint8Array(20);
+    for (var i = 0; i < bytes.length && i < 20; i++) { buf[i] = bytes[i]; }
+    var props = cmdWriteCh.properties || {};
+    if (props.writeWithoutResponse && cmdWriteCh.writeValueWithoutResponse) {
+      return cmdWriteCh.writeValueWithoutResponse(buf);
+    }
+    return cmdWriteCh.writeValueWithResponse(buf);
+  }
+
+  function queryBattery() {
+    if (!cmdWriteCh) { toast('안경이 연결되지 않았습니다'); return; }
+    writeCmd([0x0B]).then(function () {
+      log('배터리 조회(0B) 전송');
+    }).catch(function (e) { log('배터리 전송 실패: ' + e.message); });
+  }
+
+  function requestFileCount() {
+    if (!cmdWriteCh) { return; }
+    writeCmd([0x54, 0x05]).catch(function () { /* 무시 */ });
+  }
+
+  $('btnBattery').onclick = queryBattery;
+
+  function onCmdNotify(event) {
+    var dv = event.target.value;
+    var bytes = new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength);
+    log('수신 ' + hexOf(bytes));
+    if (bytes[0] === 0x0B) {
+      var pct = -1;
+      if (bytes.length > 1 && bytes[1] > 0 && bytes[1] <= 100) {
+        pct = bytes[1];
+      } else {
+        for (var i = 1; i < bytes.length; i++) {
+          if (bytes[i] > 0 && bytes[i] <= 100) { pct = bytes[i]; break; }
+        }
+      }
+      elBattery.textContent = (pct >= 0) ? ('배터리 ' + pct + '%') : '배터리 —';
+    } else if (bytes[0] === 0x54 && bytes[1] === 0x06) {
+      var count = bytes.length > 2 ? bytes[2] : 0;
+      elFileBadge.textContent = '사진 ' + count + '장';
+    }
+  }
+
+  function onRawNotify(event) {
+    var dv = event.target.value;
+    var bytes = new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength);
+    var isButton = bytes.length >= 9;
+    for (var i = 0; i < AI_PREFIX.length && isButton; i++) {
+      if (bytes[i] !== AI_PREFIX[i]) { isButton = false; }
+    }
+    if (!isButton) { return; }
+    if (bytes[8] === 0x01) {
+      elAiBadge.textContent = 'AI 버튼 눌림';
+      elAiBadge.className = 'badge on';
+      log('안경 AI 버튼 눌림');
+      if (!listening) { startListening(); }
+    } else {
+      elAiBadge.textContent = 'AI 버튼 뗌';
+      elAiBadge.className = 'badge';
+      log('안경 AI 버튼 뗌');
+      if (listening) { stopListening(); }
+    }
+    setTimeout(function () {
+      if (!listening) {
+        elAiBadge.textContent = 'AI 버튼 —';
+        elAiBadge.className = 'badge';
+      }
+    }, 3000);
+  }
+
+  function sendAiEnd() {
+    var bytes = new Uint8Array(AI_END);
+    var target = rawWriteCh || rawNotifyCh;
+    if (!target) { return; }
+    var props = target.properties || {};
+    try {
+      if (props.writeWithoutResponse && target.writeValueWithoutResponse) {
+        target.writeValueWithoutResponse(bytes);
+      } else if (target.writeValueWithResponse) {
+        target.writeValueWithResponse(bytes);
+      }
+    } catch (e) { /* 무시 */ }
+  }
+
+  // ---------------------------------------------------------------- 음성 인식
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+  function buildRecognition() {
+    var rec = new SR();
+    rec.lang = 'ko-KR';
+    rec.interimResults = true;
+    rec.continuous = false;
+    rec.maxAlternatives = 1;
+
+    rec.onstart = function () {
+      listening = true;
+      updateListenButton();
+      setStatus('듣는 중… 말씀하세요');
+    };
+    rec.onresult = function (event) {
+      var finalText = '';
+      var interimText = '';
+      for (var i = event.resultIndex; i < event.results.length; i++) {
+        var item = event.results[i];
+        if (item.isFinal) { finalText += item[0].transcript; }
+        else { interimText += item[0].transcript; }
+      }
+      if (interimText) { elResult.textContent = '🗣️ ' + interimText; }
+      if (finalText) {
+        handleSpeech(finalText.trim());
+      }
+    };
+    rec.onerror = function (event) {
+      listening = false;
+      updateListenButton();
+      var reason = event.error || 'unknown';
+      var map = {
+        'no-speech': '말소리를 못 들었습니다',
+        'audio-capture': '마이크를 쓸 수 없습니다',
+        'not-allowed': '마이크 권한이 필요합니다',
+        'network': '음성인식 서버 연결 실패',
+        'aborted': '음성인식 취소됨'
+      };
+      setStatus(map[reason] || ('음성인식 오류: ' + reason));
+      log('speech error: ' + reason);
+    };
+    rec.onend = function () {
+      listening = false;
+      updateListenButton();
+    };
+    return rec;
+  }
+
+  function startListening() {
+    if (!SR) {
+      toast('이 브라우저는 음성인식을 지원하지 않습니다. 크롬을 써 주세요.');
+      return;
+    }
+    if (listening) { return; }
+    if (!recognition) { recognition = buildRecognition(); }
+    if (busy) { toast('앞의 작업이 끝날 때까지 기다려 주세요'); return; }
+    try {
+      recognition.start();
+    } catch (e) {
+      listening = false;
+      updateListenButton();
+      setStatus('음성인식 시작 실패: ' + e.message);
+    }
+  }
+
+  function stopListening() {
+    try { if (recognition) { recognition.stop(); } } catch (e) { /* 무시 */ }
+    listening = false;
+    updateListenButton();
+  }
+
+  function updateListenButton() {
+    if (listening) {
+      btnListen.textContent = '⏹ 듣는 중 — 눌러서 멈추기';
+      btnListen.className = 'primary listening';
+    } else {
+      btnListen.textContent = '🗣️ 통역 시작';
+      btnListen.className = 'primary';
+    }
+  }
+
+  btnListen.onclick = function () {
+    if (listening) { stopListening(); } else { startListening(); }
+  };
+
+  function handleSpeech(text) {
+    if (!text) { return; }
+    if (bleConnected) { sendAiEnd(); }
+    showResult('🗣️ 들은 말: ' + text + '\n\n통역 중…');
+    translateText(text);
+  }
+
+  // ---------------------------------------------------------------- Gemini 호출
+  function extractJsonObject(text) {
+    var body = String(text || '').trim();
+    if (body.indexOf('```') === 0) {
+      var firstBreak = body.indexOf('\n');
+      if (firstBreak > 0) { body = body.slice(firstBreak + 1); }
+      if (body.slice(-3) === '```') { body = body.slice(0, -3); }
+      body = body.trim();
+    }
+    var start = body.indexOf('{');
+    var end = body.lastIndexOf('}');
+    if (start >= 0 && end > start) { body = body.slice(start, end + 1); }
+    return JSON.parse(body);
+  }
+
+  function callGemini(prompt, imageBase64, mimeType, thinkingOff) {
+    var key = savedKey();
+    if (!key) { return Promise.reject(new Error('Gemini API 키를 먼저 저장해 주세요')); }
+    var parts = [{ text: prompt }];
+    if (imageBase64) {
+      parts.push({ inline_data: { mime_type: mimeType || 'image/jpeg', data: imageBase64 } });
+    }
+    var generation = { temperature: 0.2, responseMimeType: 'application/json' };
+    if (thinkingOff !== false) { generation.thinkingConfig = { thinkingBudget: 0 }; }
+    var body = {
+      contents: [{ role: 'user', parts: parts }],
+      generationConfig: generation
+    };
+    var url = ENDPOINT + '?key=' + encodeURIComponent(key);
+    return fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    }).then(function (res) {
+      return res.text().then(function (text) {
+        if (res.status === 400 || res.status === 404) {
+          if (thinkingOff !== false) {
+            return callGemini(prompt, imageBase64, mimeType, false);
+          }
+          throw new Error('Gemini ' + res.status + ': ' + text.slice(0, 300));
+        }
+        if (!res.ok) {
+          throw new Error('Gemini ' + res.status + ': ' + text.slice(0, 300));
+        }
+        var json = JSON.parse(text);
+        var candidates = json.candidates || [];
+        if (!candidates.length) {
+          throw new Error('응답이 비어 있습니다');
+        }
+        var cParts = (candidates[0].content && candidates[0].content.parts) || [];
+        var out = '';
+        for (var i = 0; i < cParts.length; i++) {
+          if (cParts[i].text && !cParts[i].thought) { out += cParts[i].text; }
+        }
+        if (!out.trim()) { throw new Error('응답 본문이 비어 있습니다'); }
+        return extractJsonObject(out);
+      });
+    });
+  }
+
+  function translatePrompt(text) {
+    var target = elTarget.value;
+    var targetLabel = {
+      auto: '자동(auto)', en: '영어(en)', ja: '일본어(ja)', zh: '중국어(zh)',
+      vi: '베트남어(vi)', th: '태국어(th)', ko: '한국어(ko)'
+    }[target] || '자동(auto)';
+
+    return [
+      '너는 여행용 실시간 통역기다. 사용자가 마이크로 말한 문장을 통역한다.',
+      '',
+      '대상 언어 설정: ' + targetLabel,
+      '',
+      '규칙:',
+      '1. 입력 문장의 언어를 스스로 판단한다.',
+      '2. 대상이 auto 이면: 입력이 한국어일 때는 영어로, 그 밖의 언어일 때는 한국어로 통역한다.',
+      '3. 대상이 지정되어 있으면: 입력이 그 언어와 다르면 그 언어로, 입력이 이미 그 언어이면 한국어로 통역한다.',
+      '4. 통역문은 실제로 말할 수 있는 짧고 자연스러운 구어체 한두 문장으로 만든다.',
+      '5. 발음 표기(romanization)는 상대가 읽을 수 있게 짧게 적는다.',
+      '6. 예절·문화 팁이 있으면 tip 에 20자 이내로 적고, 없으면 빈 문자열로 둔다.',
+      '',
+      '반드시 아래 JSON 객체 하나만 출력한다. 설명, 코드블록 표시 금지.',
+      '{"source_lang":"ko|en|ja|zh|vi|th|기타","target_lang":"en|ko|ja|zh|vi|th","original":"입력 문장 그대로","translation":"통역문","romanization":"발음 표기","tip":"짧은 팁"}',
+      '',
+      '입력 문장: <speech>' + text + '</speech>'
+    ].join('\n');
+  }
+
+  function menuPrompt() {
+    return [
+      '너는 해외여행 중 AI 안경으로 찍은 사진을 도와주는 도우미다.',
+      '사용자는 한국인이고, 사진은 메뉴판·간판·안내문일 수 있다. 사진을 읽고 한국어로 정리한다.',
+      '',
+      '규칙:',
+      '1. 메뉴판이면 메뉴 이름과 가격을 원문 그대로 옮기고 한국어 번역을 붙인다.',
+      '2. 가격은 통화 기호를 살려 적는다. 사진에 없으면 빈 문자열로 둔다.',
+      '3. 추천 메뉴를 1~3개 고르고 짧은 이유를 말한다.',
+      '4. 주의사항을 적는다: 알레르기(땅콩·갑각류·유제품·글루텐), 맵기, 날것, 돼지고기/소고기 여부, 술 포함 여부.',
+      '5. 메뉴판이 아니면 무엇이 찍혔는지와 읽을 수 있는 글자를 정리한다.',
+      '6. 사진에서 확인되지 않는 내용은 지어내지 않는다. 모르면 빈 문자열이나 "확인 불가"로 적는다.',
+      '7. 모든 설명은 한국어로 쓰고, 원문은 name 에 그대로 남긴다.',
+      '8. spoken 은 화면을 안 보고도 이해할 수 있는 2~3문장 한국어 요약으로 쓴다.',
+      '',
+      '반드시 아래 JSON 객체 하나만 출력한다. 설명, 코드블록 표시 금지.',
+      '{"title":"사진 제목(한국어)","summary":"한두 문장 요약","items":[{"name":"원문","price":"가격","translated":"한국어 번역","note":"설명/주의"}],"warnings":["주의사항"],"recommend":["추천 메뉴와 이유"],"spoken":"음성으로 읽을 2~3문장 요약"}'
+    ].join('\n');
+  }
+
+  function translateText(text) {
+    var key = requireKey();
+    if (!key) { return; }
+    if (busy) { return; }
+    busy = true;
+    setStatus('통역 중…');
+    callGemini(translatePrompt(text), null, null, true).then(function (data) {
+      var src = langName(data.source_lang);
+      var dst = langName(data.target_lang);
+      var lines = [];
+      lines.push('원문 (' + src + ')');
+      lines.push(data.original || text);
+      lines.push('');
+      lines.push('→ ' + dst);
+      lines.push(data.translation || '');
+      if (data.romanization) {
+        lines.push('');
+        lines.push('발음: ' + data.romanization);
+      }
+      if (data.tip) {
+        lines.push('💡 ' + data.tip);
+      }
+      showResult(lines.join('\n'));
+      setStatus('통역 완료');
+      var speech = data.translation || '';
+      lastSpokenLang = ttsTag(data.target_lang);
+      lastSpoken = speech;
+      speak(speech, lastSpokenLang);
+      busy = false;
+    }).catch(function (err) {
+      busy = false;
+      showResult('통역 실패\n\n' + (err && err.message ? err.message : err) +
+        '\n\n· 키가 맞는지 확인해 주세요\n· 인터넷 연결을 확인해 주세요');
+      setStatus('통역 오류');
+      log('translate error: ' + (err && err.message ? err.message : err));
+    });
+  }
+
+  function renderMenu(data) {
+    var lines = [];
+    if (data.title) { lines.push('📋 ' + data.title); lines.push(''); }
+    if (data.summary) { lines.push(data.summary); lines.push(''); }
+    var items = data.items || [];
+    if (items.length) {
+      lines.push('[메뉴]');
+      for (var i = 0; i < items.length; i++) {
+        var it = items[i] || {};
+        var head = '· ' + (it.translated || it.name || '');
+        if (it.price) { head += ' — ' + it.price; }
+        lines.push(head);
+        var extra = [];
+        if (it.name && it.translated) { extra.push('원문: ' + it.name); }
+        if (it.note) { extra.push(it.note); }
+        if (extra.length) { lines.push('   ' + extra.join(' / ')); }
+      }
+      lines.push('');
+    }
+    var rec = data.recommend || [];
+    if (rec.length) {
+      lines.push('[추천]');
+      for (var j = 0; j < rec.length; j++) { lines.push('★ ' + rec[j]); }
+      lines.push('');
+    }
+    var warns = data.warnings || [];
+    if (warns.length) {
+      lines.push('[주의]');
+      for (var k = 0; k < warns.length; k++) { lines.push('⚠ ' + warns[k]); }
+    }
+    return lines.join('\n').trim();
+  }
+
+  function analyzeImage(base64, mimeType) {
+    var key = requireKey();
+    if (!key) { return; }
+    if (busy) { toast('앞의 작업이 끝날 때까지 기다려 주세요'); return; }
+    busy = true;
+    setStatus('사진 분석 중… (10~20초)');
+    showResult('사진을 읽는 중…');
+    callGemini(menuPrompt(), base64, mimeType || 'image/jpeg', true).then(function (data) {
+      var text = renderMenu(data);
+      showResult(text || '사진에서 읽을 내용을 찾지 못했습니다.');
+      setStatus('안내 완료');
+      var spoken = data.spoken || data.summary || '';
+      lastSpoken = spoken;
+      lastSpokenLang = 'ko-KR';
+      if (spoken) { speak(spoken, 'ko-KR'); }
+      busy = false;
+    }).catch(function (err) {
+      busy = false;
+      showResult('사진 분석 실패\n\n' + (err && err.message ? err.message : err) +
+        '\n\n· 키가 맞는지 확인해 주세요\n· 인터넷 연결을 확인해 주세요');
+      setStatus('분석 오류');
+      log('vision error: ' + (err && err.message ? err.message : err));
+    });
+  }
+
+  // ---------------------------------------------------------------- 사진 고르기
+  $('btnGallery').onclick = function () { $('fileGallery').click(); };
+  $('btnCamera').onclick = function () { $('fileCamera').click(); };
+
+  function handleFileInput(input) {
+    var file = input.files && input.files[0];
+    if (!file) { return; }
+    if (file.size > 12 * 1024 * 1024) {
+      toast('사진이 너무 큽니다(12MB 이하)');
+      return;
+    }
+    var reader = new FileReader();
+    reader.onload = function () {
+      var dataUrl = String(reader.result || '');
+      var comma = dataUrl.indexOf(',');
+      var base64 = comma >= 0 ? dataUrl.slice(comma + 1) : '';
+      var mime = file.type || 'image/jpeg';
+      if (!base64) { toast('사진을 읽지 못했습니다'); return; }
+      log('사진 선택: ' + file.name + ' / ' + Math.round(file.size / 1024) + 'KB');
+      analyzeImage(base64, mime);
+    };
+    reader.onerror = function () { toast('사진을 읽지 못했습니다'); };
+    reader.readAsDataURL(file);
+    input.value = '';
+  }
+
+  $('fileGallery').onchange = function () { handleFileInput(this); };
+  $('fileCamera').onchange = function () { handleFileInput(this); };
+
+  // ---------------------------------------------------------------- 음성 출력
+  var voices = [];
+  function loadVoices() {
+    if (!('speechSynthesis' in window)) { return; }
+    voices = window.speechSynthesis.getVoices() || [];
+  }
+  if ('speechSynthesis' in window) {
+    loadVoices();
+    window.speechSynthesis.onvoiceschanged = loadVoices;
+  }
+
+  function pickVoice(tag) {
+    var lang = String(tag || 'ko-KR').toLowerCase();
+    var prefix = lang.split('-')[0];
+    for (var i = 0; i < voices.length; i++) {
+      if (String(voices[i].lang || '').toLowerCase() === lang) { return voices[i]; }
+    }
+    for (var j = 0; j < voices.length; j++) {
+      if (String(voices[j].lang || '').toLowerCase().indexOf(prefix) === 0) { return voices[j]; }
+    }
+    return null;
+  }
+
+  function speak(text, tag) {
+    if (!text) { return; }
+    if (!('speechSynthesis' in window)) {
+      toast('이 브라우저는 음성 출력을 지원하지 않습니다');
+      return;
+    }
+    try {
+      window.speechSynthesis.cancel();
+      var utter = new SpeechSynthesisUtterance(text);
+      utter.lang = tag || 'ko-KR';
+      utter.rate = 0.95;
+      var voice = pickVoice(utter.lang);
+      if (voice) { utter.voice = voice; }
+      window.speechSynthesis.speak(utter);
+    } catch (e) {
+      log('tts error: ' + e.message);
+    }
+  }
+
+  $('btnSpeak').onclick = function () {
+    if (!lastSpoken) { toast('읽을 내용이 없습니다'); return; }
+    speak(lastSpoken, lastSpokenLang);
+  };
+
+  $('btnClear').onclick = function () {
+    showResult('결과가 지워졌습니다. 다시 통역하거나 사진을 골라 주세요.');
+    lastSpoken = '';
+  };
+
+  // ---------------------------------------------------------------- 시작
+  log('준비됨 · ' + MODEL);
+  if (!isBluetoothAvailable()) {
+    setStatus('웹 블루투스 미지원');
+    log('navigator.bluetooth 없음 (크롬 https 주소에서 열어야 함)');
+  }
+})();
+</script>
+</body>
+</html>
