@@ -426,9 +426,9 @@
       return;
     }
     setStatus('안경 찾는 중…');
-    log('requestDevice 시작');
+    log('requestDevice 시작 (모든 BLE 기기 표시)');
     navigator.bluetooth.requestDevice({
-      filters: [{ namePrefix: 'M88' }, { name: 'M88Pro' }],
+      acceptAllDevices: true,
       optionalServices: CANDIDATE_SERVICES
     }).then(function (dev) {
       device = dev;
@@ -477,7 +477,7 @@
     }).then(function () {
       bleConnected = true;
       btnConnect.textContent = '연결 끊기';
-      setStatus('M88Pro 연결됨');
+      setStatus((device && device.name ? device.name : 'M88') + ' 연결됨');
       log('연결 완료 — 배터리 조회');
       queryBattery();
       requestFileCount();
