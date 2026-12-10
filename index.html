@@ -218,6 +218,20 @@
   button.mode-btn.foreign { background: #2f7fd4; border-color: #2f7fd4; color: #ffffff; }
   button.mode-btn.listening { background: var(--bad); border-color: var(--bad); color: #2a0a0a; }
   button.mode-btn:disabled { opacity: 0.32; }
+  button.continuous-btn {
+    width: 100%;
+    min-height: 58px;
+    margin-top: 10px;
+    font-size: 17px;
+    background: #24313d;
+    border-color: #2d4550;
+    color: var(--text);
+  }
+  button.continuous-btn.on {
+    background: var(--warn);
+    border-color: var(--warn);
+    color: #2a1a00;
+  }
   #keyDetails summary { font-size: 15px; font-weight: 700; color: var(--text); padding: 4px 0; }
   #keyDetails summary.ok { color: var(--accent); }
   #keyDetails summary.need { color: var(--warn); }
@@ -245,7 +259,7 @@
 </div>
 
 <section class="card">
-  <h2>1 · 통역 · 사진 질문</h2>
+  <h2>1 · 통역</h2>
 
   <label class="field" for="targetLang">상대 언어</label>
   <select id="targetLang">
@@ -261,13 +275,28 @@
     <button id="btnSpeakMode" class="mode-btn ko"><span id="lblSpeakMode">🇰🇷 내 말 통역</span><span class="mode-sub" id="subSpeakMode">한국어 → 영어</span></button>
     <button id="btnListenMode" class="mode-btn foreign"><span id="lblListenMode">🌐 상대 말 듣기</span><span class="mode-sub" id="subListenMode">영어 → 한국어</span></button>
   </div>
+  <button id="btnContinuous" class="continuous-btn">🔄 연속 통역 (상대 말 계속 듣기)</button>
   <div id="listenStatus">준비됨 — 버튼을 누르고 말씀하세요</div>
-  <p class="hint" style="margin-top:6px;">
-    <b>내 말 통역</b>은 한국어로 말하면 상대 언어로, <b>상대 말 듣기</b>는 상대가 하는 말을 듣고 한국어로 통역합니다.
-    버튼을 누르고 말씀한 뒤 다시 누르면 멈추고, 결과는 바로 아래 <b>결과</b> 창에 나옵니다.
-  </p>
+  <p class="hint" style="margin-top:6px;">버튼을 누르고 말씀하세요. 상대가 계속 말하면 <b>🔄 연속 통역</b>을 켜 두세요.</p>
+</section>
 
-  <div class="sep"></div>
+<section class="card" id="resultCard">
+  <h2>결과</h2>
+  <pre id="result">여기에 통역·안내 결과가 나옵니다.
+
+① 위의 [🇰🇷 내 말 통역] · [🌐 상대 말 듣기] 를 눌러 말씀하시면 바로 통역합니다.
+② 상대가 계속 말하면 [🔄 연속 통역] 을 켜 두세요 — 끌 때까지 한 문장씩 통역합니다.
+③ 사진은 아래 [📸 메뉴·안내] · [📷 사진 찍기] 로 고르세요.
+
+Gemini 키가 아직 없으면 아래 2번 칸에서 저장하고, 안경은 필요할 때만 3번 칸에서 연결하세요.</pre>
+  <div class="row" style="margin-top:10px;">
+    <button id="btnSpeak" class="small grow">🔊 다시 듣기</button>
+    <button id="btnClear" class="small ghost">지우기</button>
+  </div>
+</section>
+
+<section class="card">
+  <h2>📸 사진에게 질문 · 메뉴·안내</h2>
 
   <label class="field" for="photoQuestion">사진에게 질문 (선택)</label>
   <div class="row">
@@ -289,20 +318,6 @@
   </div>
 
   <p class="hint">질문을 <b>비워두고</b> 사진을 고르면 메뉴·간판을 자동으로 안내하고, <b>질문을 적고</b> 고르면 그 질문에 사진을 보고 답해 줍니다. 한 번 찍은 사진은 [💬 방금 사진에 다시 묻기]로 다시 찍지 않고 계속 물어볼 수 있습니다.<br>안경 앱(wheat pro)이 찍은 사진은 폰 <b>Pictures</b> 폴더에 있습니다. [갤러리]에서 고르세요.</p>
-</section>
-
-<section class="card" id="resultCard">
-  <h2>결과</h2>
-  <pre id="result">여기에 통역·안내 결과가 나옵니다.
-
-① 위의 [🇰🇷 내 말 통역] · [🌐 상대 말 듣기] 를 눌러 말씀하시면 바로 통역합니다.
-② 사진은 [📸 메뉴·안내] · [📷 사진 찍기] 로 고르세요.
-
-Gemini 키가 아직 없으면 2번 칸에서 저장하고, 안경은 필요할 때만 3번 칸에서 연결하세요.</pre>
-  <div class="row" style="margin-top:10px;">
-    <button id="btnSpeak" class="small grow">🔊 다시 듣기</button>
-    <button id="btnClear" class="small ghost">지우기</button>
-  </div>
 </section>
 
 <section class="card">
@@ -400,6 +415,7 @@ Gemini 키가 아직 없으면 2번 칸에서 저장하고, 안경은 필요할 
   var btnConnect = $('btnConnect');
   var btnSpeakMode = $('btnSpeakMode');
   var btnListenMode = $('btnListenMode');
+  var btnContinuous = $('btnContinuous');
   var lblSpeakMode = $('lblSpeakMode');
   var lblListenMode = $('lblListenMode');
   var subSpeakMode = $('subSpeakMode');
@@ -432,6 +448,12 @@ Gemini 키가 아직 없으면 2번 칸에서 저장하고, 안경은 필요할 
   var bleConnected = false;
   var listening = false;
   var busy = false;
+  var continuousMode = false;        // 🔄 연속 통역 켜짐 여부
+  var continuousHistory = [];        // 최근 연속 통역 2~3개 (맨 앞이 최신)
+  var continuousRestartTimer = null; // 다시 듣기 예약 타이머
+  var continuousRetries = 0;         // 연달아 시작에 실패한 횟수
+  var CONTINUOUS_MAX_HISTORY = 3;
+  var CONTINUOUS_DELAY = 300;        // 낭독/오류 뒤 다시 듣기까지 기다리는 시간
   var recognition = null;
   var questionRecognition = null;
   var questionListening = false;
@@ -461,12 +483,17 @@ Gemini 키가 아직 없으면 2번 칸에서 저장하고, 안경은 필요할 
     if (elLog) { elLog.textContent = logLines.join('\n'); elLog.scrollTop = elLog.scrollHeight; }
   }
 
+  function timeStamp() {
+    var d = new Date();
+    return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2) + ':' + ('0' + d.getSeconds()).slice(-2);
+  }
+
   // 상태 줄은 두 곳(통역 단추 아래 · 안경 카드)에 같이 보여 준다.
   function setStatus(text) {
     elBleStatus.textContent = text;
     if (elListenStatus) {
       elListenStatus.textContent = text;
-      elListenStatus.className = listening ? 'listening' : '';
+      elListenStatus.className = (listening || continuousMode) ? 'listening' : '';
     }
   }
 
@@ -724,12 +751,13 @@ Gemini 키가 아직 없으면 2번 칸에서 저장하고, 안경은 필요할 
       elAiBadge.textContent = 'AI 버튼 눌림';
       elAiBadge.className = 'badge on';
       log('안경 AI 버튼 눌림');
-      if (!listening) { startListening(listenMode); }
+      // 연속 통역이 켜져 있으면 안경 버튼은 그대로 둔다(연속 흐름을 끊지 않게).
+      if (!listening && !continuousMode) { startListening(listenMode); }
     } else {
       elAiBadge.textContent = 'AI 버튼 뗌';
       elAiBadge.className = 'badge';
       log('안경 AI 버튼 뗌');
-      if (listening) { stopListening(); }
+      if (listening && !continuousMode) { stopListening(); }
     }
     setTimeout(function () {
       if (!listening) {
@@ -816,7 +844,12 @@ Gemini 키가 아직 없으면 2번 칸에서 저장하고, 안경은 필요할 
       speechHandled = false;
       stoppedByUser = false;
       updateListenButton();
-      setStatus((listenMode === 'foreign' ? '상대 말 ' : '내 말 ') + '듣는 중… 말씀하세요');
+      if (continuousMode) {
+        continuousRetries = 0;
+        setStatus('연속 통역 — ' + sourceLangName() + ' 듣는 중…');
+      } else {
+        setStatus((listenMode === 'foreign' ? '상대 말 ' : '내 말 ') + '듣는 중… 말씀하세요');
+      }
     };
     rec.onresult = function (event) {
       var start = (typeof event.resultIndex === 'number') ? event.resultIndex : 0;
@@ -832,7 +865,10 @@ Gemini 키가 아직 없으면 2번 칸에서 저장하고, 안경은 필요할 
       }
       if (interimAll) {
         lastInterim = interimAll;
-        elResult.textContent = (listenMode === 'foreign' ? '🌐 ' : '🗣️ ') + interimAll;
+        // 연속 통역 중에는 결과 창에 쌓인 통역을 지우지 않는다(상태 줄만 바뀐다).
+        if (!continuousMode) {
+          elResult.textContent = (listenMode === 'foreign' ? '🌐 ' : '🗣️ ') + interimAll;
+        }
       }
       if (finalText) {
         var text = finalText.trim();
@@ -846,8 +882,23 @@ Gemini 키가 아직 없으면 2번 칸에서 저장하고, 안경은 필요할 
       updateListenButton();
       var reason = event.error || 'unknown';
       var guide = speechErrorGuide(reason);
-      setStatus(guide);
       log('speech error: ' + reason);
+      // 연속 통역 중에는 말소리 없음·일시적 오류·취소를 조용히 넘기고 다시 듣는다.
+      if (continuousMode && (reason === 'no-speech' || reason === 'aborted' || reason === 'network')) {
+        setStatus('연속 통역 — 다시 듣는 중…');
+        scheduleContinuousRestart(reason === 'no-speech' ? 400 : 700);
+        return;
+      }
+      if (continuousMode) {
+        // 마이크 권한처럼 다시 들어도 안 되는 문제는 연속 통역을 멈추고 알린다.
+        stopContinuous();
+        setStatus('연속 통역을 멈췄습니다 — ' + guide);
+        toast(guide);
+        showResult('연속 통역을 멈춰습니다\n\n· ' + guide +
+          '\n\n· 마이크 권한과 연결을 확인한 뒤 다시 켜 주세요');
+        return;
+      }
+      setStatus(guide);
       // 버튼으로 직접 멈춘 정상 종료(aborted)가 아니면 결과 창에도 바로 원인을 띄운다.
       // 위쪽 상태 줄만 바뀌면 결과 창이 비어 보이므로 여기서 반드시 알려 준다.
       var normalStop = (reason === 'aborted' && stoppedByUser);
@@ -869,10 +920,15 @@ Gemini 키가 아직 없으면 2번 칸에서 저장하고, 안경은 필요할 
         lastInterim = '';
         speechHandled = true;
         if (text) {
-          if (busy) { toast('앞의 작업이 끝나기를 기다렸다가 다시 눌러 주세요'); }
-          else { handleSpeech(text); }
+          if (busy) {
+            if (continuousMode) { scheduleContinuousRestart(600); }
+            else { toast('앞의 작업이 끝나기를 기다렸다가 다시 눌러 주세요'); }
+          } else { handleSpeech(text); }
         }
+        return;
       }
+      // 연속 통역: 이번 인식이 말없이 끝났어도 끄기 전까지 계속 듣는다.
+      if (continuousMode && !busy) { scheduleContinuousRestart(CONTINUOUS_DELAY); }
     };
     return rec;
   }
@@ -883,6 +939,8 @@ Gemini 키가 아직 없으면 2번 칸에서 저장하고, 안경은 필요할 
       showResult('음성인식 안내: 이 브라우저는 음성인식을 지원하지 않습니다.\n\n· 크롬에서 열어 주세요');
       return;
     }
+    // 연속 통역이 켜져 있으면 먼저 끄고 한 번짜리 듣기로 바꾼다.
+    if (continuousMode) { stopContinuous(); }
     if (!recognition) { recognition = buildRecognition(); }
     listenMode = (mode === 'foreign') ? 'foreign' : 'ko';
     // 상대 말 듣기는 선택한 상대 언어로, 내 말 통역은 한국어로 알아듣는다.
@@ -908,7 +966,18 @@ Gemini 키가 아직 없으면 2번 칸에서 저장하고, 안경은 필요할 
 
   function updateListenButton() {
     if (!btnSpeakMode || !btnListenMode) { return; }
-    if (elListenStatus) { elListenStatus.className = listening ? 'listening' : ''; }
+    if (elListenStatus) { elListenStatus.className = (listening || continuousMode) ? 'listening' : ''; }
+    if (continuousMode) {
+      // 연속 통역 중에는 통역 버튼 두 개를 잠그고 [⏹️ 연속 통역 끄기] 로만 멈춘다.
+      btnSpeakMode.className = 'mode-btn disabled';
+      btnListenMode.className = 'mode-btn disabled';
+      btnSpeakMode.disabled = true;
+      btnListenMode.disabled = true;
+      if (lblSpeakMode) { lblSpeakMode.textContent = '🇰🇷 내 말 통역'; }
+      if (lblListenMode) { lblListenMode.textContent = '🌐 상대 말 듣기'; }
+      updateModeLabels();
+      return;
+    }
     if (listening) {
       var active = (listenMode === 'foreign') ? btnListenMode : btnSpeakMode;
       var other = (listenMode === 'foreign') ? btnSpeakMode : btnListenMode;
@@ -934,19 +1003,162 @@ Gemini 키가 아직 없으면 2번 칸에서 저장하고, 안경은 필요할 
   }
 
   btnSpeakMode.onclick = function () {
+    if (continuousMode) { stopContinuous(); return; }
     if (listening) { if (listenMode === 'ko') { stopListening(); } return; }
     startListening('ko');
   };
 
   btnListenMode.onclick = function () {
+    if (continuousMode) { stopContinuous(); return; }
     if (listening) { if (listenMode === 'foreign') { stopListening(); } return; }
     startListening('foreign');
   };
 
+  // ---------------------------------------------------------------- 연속 통역 (🔄)
+  // 상대가 계속 말하는 동안 한 문장이 끝날 때마다 한국어로 통역해 결과 창에 최근 3개를 쌓고,
+  // 낭독이 끝나면 다시 듣기를 스스로 시작한다. [⏹️ 연속 통역 끄기]를 누르면 멈춘다.
+  function updateContinuousButton() {
+    if (!btnContinuous) { return; }
+    if (continuousMode) {
+      btnContinuous.textContent = '⏹️ 연속 통역 끄기';
+      btnContinuous.className = 'continuous-btn on';
+    } else {
+      btnContinuous.textContent = '🔄 연속 통역 (상대 말 계속 듣기)';
+      btnContinuous.className = 'continuous-btn';
+    }
+  }
+
+  function renderContinuous() {
+    var out = ['🔄 연속 통역 · ' + sourceLangName() + ' → 한국어' + (continuousMode ? '' : ' (꺼짐)')];
+    if (!continuousHistory.length) {
+      out.push('');
+      out.push('듣고 있습니다. 상대가 말을 마치면 여기에 한국어 통역이 쌓입니다.');
+      showResult(out.join('\n'));
+      return;
+    }
+    for (var i = 0; i < continuousHistory.length; i++) {
+      var h = continuousHistory[i];
+      out.push('');
+      out.push((i === 0 ? '▶ ' : '· ') + h.time + '  ' + h.korean);
+      if (h.original) { out.push('   ' + h.original); }
+    }
+    showResult(out.join('\n'));
+  }
+
+  // note 를 주면 통역 실패 표시처럼 안내 문장을 그대로 쌓는다.
+  function pushContinuous(original, data, note) {
+    var korean = note || String((data && data.translation) || '').trim();
+    var src = note ? String(original || '') : String((data && data.original) || original || '').trim();
+    if (!korean) { return; }
+    // 크롬이 같은 문장을 두 번 확정하는 경우가 있어 맨 위와 같으면 시각만 갱신한다.
+    if (continuousHistory.length && continuousHistory[0].korean === korean) {
+      continuousHistory[0].time = timeStamp();
+      renderContinuous();
+      return;
+    }
+    continuousHistory.unshift({ time: timeStamp(), korean: korean, original: src });
+    while (continuousHistory.length > CONTINUOUS_MAX_HISTORY) { continuousHistory.pop(); }
+    renderContinuous();
+  }
+
+  function scheduleContinuousRestart(delay) {
+    if (!continuousMode) { return; }
+    if (continuousRestartTimer) { return; }
+    continuousRestartTimer = setTimeout(function () {
+      continuousRestartTimer = null;
+      restartContinuousListen();
+    }, typeof delay === 'number' ? delay : CONTINUOUS_DELAY);
+  }
+
+  function restartContinuousListen() {
+    if (!continuousMode) { return; }
+    if (busy) { scheduleContinuousRestart(400); return; }
+    if (listening) { scheduleContinuousRestart(CONTINUOUS_DELAY); return; }
+    // 마이크와 낭독이 겹치지 않게 낭독이 끝난 뒤에만 다시 듣는다.
+    if ('speechSynthesis' in window && window.speechSynthesis && window.speechSynthesis.speaking) {
+      scheduleContinuousRestart(CONTINUOUS_DELAY);
+      return;
+    }
+    if (!recognition) { recognition = buildRecognition(); }
+    listenMode = 'foreign';
+    try {
+      recognition.lang = listenLocale();
+      recognition.start();
+      continuousRetries = 0;
+      setStatus('연속 통역 — ' + sourceLangName() + ' 듣는 중…');
+    } catch (e) {
+      continuousRetries += 1;
+      log('연속 통역 다시 듣기 실패(' + continuousRetries + '): ' + e.message);
+      if (continuousRetries >= 3) {
+        stopContinuous();
+        setStatus('연속 통역을 멈췄습니다 — ' + e.message);
+        return;
+      }
+      scheduleContinuousRestart(700);
+    }
+  }
+
+  function startContinuous() {
+    if (continuousMode) { return; }
+    if (!SR) {
+      toast('이 브라우저는 음성인식을 지원하지 않습니다. 크롬을 써 주세요.');
+      showResult('연속 통역 안내: 이 브라우저는 음성인식을 지원하지 않습니다.\n\n· 크롬에서 열어 주세요');
+      return;
+    }
+    if (busy) { toast('앞의 작업이 끝날 때까지 기다려 주세요'); return; }
+    continuousMode = true;
+    continuousRetries = 0;
+    continuousHistory = [];
+    updateContinuousButton();
+    updateListenButton();
+    renderContinuous();
+    setStatus('연속 통역 — ' + sourceLangName() + ' 듣는 중…');
+    // 듣고 있던 인식이 있으면 끝난 뒤 다시 시작한다.
+    if (listening) {
+      stoppedByUser = true;
+      try { if (recognition) { recognition.stop(); } } catch (e2) { /* 무시 */ }
+      listening = false;
+      updateListenButton();
+    }
+    scheduleContinuousRestart(CONTINUOUS_DELAY);
+  }
+
+  function stopContinuous() {
+    var wasOn = continuousMode;
+    continuousMode = false;
+    if (continuousRestartTimer) { clearTimeout(continuousRestartTimer); continuousRestartTimer = null; }
+    if (listening) {
+      stoppedByUser = true;
+      try { if (recognition) { recognition.stop(); } } catch (e) { /* 무시 */ }
+      listening = false;
+    }
+    try { if ('speechSynthesis' in window) { window.speechSynthesis.cancel(); } } catch (e3) { /* 무시 */ }
+    updateContinuousButton();
+    updateListenButton();
+    if (wasOn) { setStatus('연속 통역을 껐습니다'); }
+  }
+
+  if (btnContinuous) {
+    btnContinuous.onclick = function () {
+      if (continuousMode) { stopContinuous(); } else { startContinuous(); }
+    };
+  }
+  updateContinuousButton();
+
   function handleSpeech(text) {
     if (!text) { return; }
-    if (busy) { toast('앞의 작업이 끝나기를 기다렸다가 다시 눌러 주세요'); return; }
+    if (busy) {
+      if (continuousMode) { scheduleContinuousRestart(600); return; }
+      toast('앞의 작업이 끝나기를 기다렸다가 다시 눌러 주세요');
+      return;
+    }
     if (bleConnected) { sendAiEnd(); }
+    if (continuousMode) {
+      // 연속 통역은 결과 창을 쌓아 두고 상태 줄에만 표시한다.
+      setStatus('연속 통역 — 통역 중…');
+      translateText(text, 'foreign');
+      return;
+    }
     var head = (listenMode === 'foreign') ? '🌐 들은 말: ' : '🗣️ 들은 말: ';
     showResult(head + text + '\n\n통역 중…');
     translateText(text, listenMode);
@@ -1132,14 +1344,32 @@ Gemini 키가 아직 없으면 2번 칸에서 저장하고, 안경은 필요할 
 
   function translateText(text, mode) {
     var key = requireKey();
-    if (!key) { return; }
-    if (busy) { return; }
+    if (!key) {
+      if (continuousMode) { scheduleContinuousRestart(1500); }
+      return;
+    }
+    if (busy) {
+      if (continuousMode) { scheduleContinuousRestart(600); }
+      return;
+    }
     var dir = (mode === 'foreign') ? 'foreign' : 'ko';
     busy = true;
-    setStatus('통역 중…');
+    setStatus(continuousMode ? '연속 통역 — 통역 중…' : '통역 중…');
     callGemini(translatePrompt(text, dir), null, null, true).then(function (data) {
       var src = langName(data.source_lang);
       var dst = langName(data.target_lang);
+      var speech = data.translation || '';
+      // 상대 말 듣기 모드에서는 결과를 무조건 한국어로 읽어 준다.
+      lastSpokenLang = (dir === 'foreign') ? 'ko-KR' : ttsTag(data.target_lang || targetLangCode());
+      lastSpoken = speech;
+      if (dir === 'foreign' && continuousMode) {
+        // 연속 통역: 결과 창에 최근 3개를 위로 쌓고, 낭독이 끝나면 다시 듣는다.
+        pushContinuous(text, data);
+        busy = false;
+        setStatus('연속 통역 — ' + sourceLangName() + ' 듣는 중…');
+        speak(speech, lastSpokenLang, function () { scheduleContinuousRestart(CONTINUOUS_DELAY); });
+        return;
+      }
       var lines = [];
       if (dir === 'foreign') {
         lines.push('🌐 상대 말 (' + sourceLangName() + ') → 한국어');
@@ -1151,7 +1381,7 @@ Gemini 키가 아직 없으면 2번 칸에서 저장하고, 안경은 필요할 
       lines.push(data.original || text);
       lines.push('');
       lines.push('→ ' + (dir === 'foreign' ? '한국어' : dst));
-      lines.push(data.translation || '');
+      lines.push(speech);
       if (data.romanization) {
         lines.push('');
         lines.push('발음: ' + data.romanization);
@@ -1161,18 +1391,23 @@ Gemini 키가 아직 없으면 2번 칸에서 저장하고, 안경은 필요할 
       }
       showResult(lines.join('\n'));
       setStatus(dir === 'foreign' ? '통역 완료 (한국어로 읽어 줍니다)' : '통역 완료');
-      var speech = data.translation || '';
-      // 상대 말 듣기 모드에서는 결과를 무조건 한국어로 읽어 준다.
-      lastSpokenLang = (dir === 'foreign') ? 'ko-KR' : ttsTag(data.target_lang || targetLangCode());
-      lastSpoken = speech;
-      speak(speech, lastSpokenLang);
       busy = false;
+      speak(speech, lastSpokenLang);
     }).catch(function (err) {
       busy = false;
-      showResult('통역 실패\n\n' + (err && err.message ? err.message : err) +
+      var msg = (err && err.message ? err.message : String(err));
+      if (continuousMode) {
+        // 연속 통역 중 통역 실패 — 창에 알리고 잠시 뒤 다시 듣는다.
+        log('continuous translate error: ' + msg);
+        setStatus('연속 통역 — 통역 실패, 다시 듣는 중…');
+        pushContinuous(text, null, '⚠️ 통역 실패: ' + msg);
+        scheduleContinuousRestart(1200);
+        return;
+      }
+      showResult('통역 실패\n\n' + msg +
         '\n\n· 키가 맞는지 확인해 주세요\n· 인터넷 연결을 확인해 주세요');
       setStatus('통역 오류');
-      log('translate error: ' + (err && err.message ? err.message : err));
+      log('translate error: ' + msg);
     });
   }
 
@@ -1492,10 +1727,17 @@ Gemini 키가 아직 없으면 2번 칸에서 저장하고, 안경은 필요할 
     return null;
   }
 
-  function speak(text, tag) {
-    if (!text) { return; }
+  function speak(text, tag, onDone) {
+    var finished = false;
+    function fire() {
+      if (finished) { return; }
+      finished = true;
+      if (onDone) { onDone(); }
+    }
+    if (!text) { fire(); return; }
     if (!('speechSynthesis' in window)) {
       toast('이 브라우저는 음성 출력을 지원하지 않습니다');
+      fire();
       return;
     }
     try {
@@ -1505,9 +1747,14 @@ Gemini 키가 아직 없으면 2번 칸에서 저장하고, 안경은 필요할 
       utter.rate = 0.95;
       var voice = pickVoice(utter.lang);
       if (voice) { utter.voice = voice; }
+      utter.onend = fire;
+      utter.onerror = fire;
       window.speechSynthesis.speak(utter);
+      // 낭독이 끝났다는 이벤트가 안 올 때에도 연속 통역이 멈추지 않게 하는 안전장치
+      if (onDone) { setTimeout(fire, Math.min(15000, Math.max(1500, String(text).length * 180))); }
     } catch (e) {
       log('tts error: ' + e.message);
+      fire();
     }
   }
 
