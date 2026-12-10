@@ -1764,6 +1764,7 @@ Gemini 키가 아직 없으면 아래 2번 칸에서 저장하고, 안경은 필
   };
 
   $('btnClear').onclick = function () {
+    continuousHistory = [];
     showResult('결과가 지워졌습니다. 다시 통역하거나 사진을 골라 주세요.');
     lastSpoken = '';
   };
