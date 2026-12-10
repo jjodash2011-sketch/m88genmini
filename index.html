@@ -179,6 +179,31 @@
   .warnbox.show { display: block; }
   details summary { cursor: pointer; color: var(--muted); font-size: 13px; }
   .sep { height: 1px; background: var(--line); margin: 12px 0; }
+  button.small.listening { background: var(--bad); border-color: var(--bad); color: #2a0a0a; }
+  #btnAskMic { flex: 0 0 auto; white-space: nowrap; }
+  .photo-state {
+    display: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-top: 10px;
+    padding: 10px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+  }
+  .photo-state.show { display: flex; }
+  .photo-state img {
+    width: 48px;
+    height: 48px;
+    flex: 0 0 auto;
+    object-fit: cover;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--surface-2);
+  }
+  .photo-state .state-text { flex: 1 1 120px; font-size: 13px; color: var(--muted); line-height: 1.35; }
+  #btnAskAgain { flex: 1 1 100%; font-size: 15px; min-height: 46px; padding: 10px 12px; }
 </style>
 </head>
 <body>
@@ -236,13 +261,28 @@
 
   <button id="btnListen" class="primary" style="margin-top:14px;">🗣️ 통역 시작</button>
 
+  <div class="sep"></div>
+
+  <label class="field" for="photoQuestion">사진에게 질문 (선택)</label>
   <div class="row">
+    <input id="photoQuestion" class="grow" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="send" placeholder="사진 질문 (비워두면 메뉴·간판 자동 안내)">
+    <button id="btnAskMic" class="small">🎤 말로 질문</button>
+  </div>
+
+  <div class="row" style="margin-top:10px;">
     <button id="btnGallery" class="tonal">📸 메뉴·안내<br><span style="font-weight:400;font-size:13px;">갤러리·안경 사진</span></button>
     <button id="btnCamera" class="tonal">📷 사진 찍기<br><span style="font-weight:400;font-size:13px;">폰 카메라</span></button>
   </div>
   <input id="fileGallery" type="file" accept="image/*" style="display:none;">
   <input id="fileCamera" type="file" accept="image/*" capture="environment" style="display:none;">
-  <p class="hint">안경 앱(wheat pro)이 찍은 사진은 폰 <b>Pictures</b> 폴더에 있습니다. [갤러리]에서 고르세요.</p>
+
+  <div class="photo-state" id="photoState">
+    <img id="photoThumb" alt="방금 사진">
+    <div class="state-text" id="photoStateText">방금 사진</div>
+    <button id="btnAskAgain" class="small">💬 방금 사진에 다시 묻기</button>
+  </div>
+
+  <p class="hint">질문을 <b>비워두고</b> 사진을 고르면 메뉴·간판을 자동으로 안내하고, <b>질문을 적고</b> 고르면 그 질문에 사진을 보고 답해 줍니다. 한 번 찍은 사진은 [💬 방금 사진에 다시 묻기]로 다시 찍지 않고 계속 물어볼 수 있습니다.<br>안경 앱(wheat pro)이 찍은 사진은 폰 <b>Pictures</b> 폴더에 있습니다. [갤러리]에서 고르세요.</p>
 </section>
 
 <section class="card">
@@ -250,7 +290,7 @@
   <pre id="result">여기에 통역·안내 결과가 나옵니다.
 
 ① 안경을 연결하고(선택) ② Gemini 키를 저장한 뒤
-③ 통역 시작 또는 메뉴·안내를 눌러 보세요.</pre>
+③ 통역 시작, 또는 사진에게 질문을 적고 사진을 찍어 보세요.</pre>
   <div class="row" style="margin-top:10px;">
     <button id="btnSpeak" class="small grow">🔊 다시 듣기</button>
     <button id="btnClear" class="small ghost">지우기</button>
@@ -318,9 +358,20 @@
   var elToast = $('toast');
   var btnConnect = $('btnConnect');
   var btnListen = $('btnListen');
+  var elQuestion = $('photoQuestion');
+  var btnAskMic = $('btnAskMic');
+  var btnAskAgain = $('btnAskAgain');
+  var elPhotoState = $('photoState');
+  var elPhotoThumb = $('photoThumb');
+  var elPhotoStateText = $('photoStateText');
 
   var lastSpoken = '';
   var lastSpokenLang = 'ko-KR';
+
+  // 방금 찍거나 고른 사진 — 사진을 다시 찍지 않고 계속 질문할 수 있게 기억한다.
+  var lastImageBase64 = '';
+  var lastImageMime = '';
+  var lastImageTurns = 0;
 
   // ---------------------------------------------------------------- 상태
   var device = null;
@@ -333,6 +384,8 @@
   var listening = false;
   var busy = false;
   var recognition = null;
+  var questionRecognition = null;
+  var questionListening = false;
   var logLines = [];
 
   // ---------------------------------------------------------------- 유틸
@@ -830,6 +883,27 @@
     ].join('\n');
   }
 
+  function photoQuestionPrompt(question) {
+    return [
+      '너는 해외여행 중 AI 안경으로 사진을 보며 사용자를 돕는 도우미다.',
+      '사용자는 한국인이고, 사진과 함께 짧은 질문을 보낸다. 사진을 근거로 질문에 답한다.',
+      '',
+      '규칙:',
+      '1. 먼저 사진에서 질문과 관계된 부분(글자·숫자·물건·표시)을 찾고, 그것을 근거로 답한다.',
+      '2. 답은 누구나 이해할 수 있는 쉬운 한국어 구어체 1~4문장으로 쓴다. 어려운 말은 풀어 쓴다.',
+      '3. 사진에 없는 내용은 지어내지 않는다. 사진에서 확인할 수 없으면 확인할 수 없다고 말하고, 보이는 범위에서만 답한다.',
+      '4. 가격·시간·재료·알레르기·숫자처럼 중요한 정보는 사진에 적힌 원문 표기를 함께 적는다.',
+      '5. 메뉴·간판·안내문의 글자는 원문을 그대로 옮기고 한국어 뜻을 붙인다.',
+      '6. spoken 은 화면을 보지 않고 들려도 바로 알아들을 수 있는 1~3문장으로 쓴다.',
+      '7. confidence 는 사진만으로 답을 확신할 수 있는 정도를 높음/보통/낮음 중 하나로 적는다.',
+      '',
+      '반드시 아래 JSON 객체 하나만 출력한다. 설명, 코드블록 표시 금지.',
+      '{"question":"사용자 질문 그대로","answer":"화면에 보여줄 한국어 답변","spoken":"음성으로 읽을 1~3문장 한국어 요약","confidence":"높음|보통|낮음"}',
+      '',
+      '질문: <question>' + question + '</question>'
+    ].join('\n');
+  }
+
   function translateText(text) {
     var key = requireKey();
     if (!key) { return; }
@@ -926,6 +1000,187 @@
     });
   }
 
+  // ---------------------------------------------------------------- 사진 질문
+  function updatePhotoState() {
+    if (!elPhotoState) { return; }
+    if (!lastImageBase64) {
+      elPhotoState.className = 'photo-state';
+      if (elPhotoThumb) { elPhotoThumb.removeAttribute('src'); }
+      return;
+    }
+    elPhotoThumb.src = 'data:' + (lastImageMime || 'image/jpeg') + ';base64,' + lastImageBase64;
+    elPhotoStateText.textContent = lastImageTurns
+      ? ('방금 사진 · 지금까지 ' + lastImageTurns + '번 답변')
+      : '방금 사진 · 질문을 적고 다시 물어보세요';
+    elPhotoState.className = 'photo-state show';
+  }
+
+  function renderAnswer(data, question) {
+    var answer = String(data.answer || '').trim();
+    var asked = String(data.question || question || '').trim();
+    var lines = [];
+    if (asked) { lines.push('❓ ' + asked); lines.push(''); }
+    lines.push('💬 ' + (answer || '사진에서 답을 찾지 못했습니다.'));
+    var conf = String(data.confidence || '').trim();
+    if (conf === '보통' || conf === '낮음') {
+      lines.push('');
+      lines.push('· 사진에서 확인되는 범위에서 답했습니다 (' + conf + ')');
+    }
+    return lines.join('\n');
+  }
+
+  function askPhoto(base64, mimeType, question) {
+    var key = requireKey();
+    if (!key) { return; }
+    if (busy) { toast('앞의 작업이 끝날 때까지 기다려 주세요'); return; }
+    busy = true;
+    setStatus('사진에 답하는 중… (10~20초)');
+    showResult('❓ ' + question + '\n\n사진을 보는 중…');
+    callGemini(photoQuestionPrompt(question), base64, mimeType || 'image/jpeg', true).then(function (data) {
+      showResult(renderAnswer(data, question));
+      setStatus('답변 완료');
+      var spoken = String(data.spoken || data.answer || '').trim();
+      lastSpoken = spoken;
+      lastSpokenLang = 'ko-KR';
+      if (spoken) { speak(spoken, 'ko-KR'); }
+      lastImageTurns += 1;
+      updatePhotoState();
+      busy = false;
+    }).catch(function (err) {
+      busy = false;
+      showResult('사진 질문 실패\n\n' + (err && err.message ? err.message : err) +
+        '\n\n· 키가 맞는지 확인해 주세요\n· 인터넷 연결을 확인해 주세요');
+      setStatus('질문 오류');
+      log('photo question error: ' + (err && err.message ? err.message : err));
+    });
+  }
+
+  // 사진이 준비되면: 질문이 있으면 그 질문에 답하고, 비어 있으면 메뉴·간판 자동 안내
+  function handlePhotoReady(base64, mimeType) {
+    lastImageBase64 = base64;
+    lastImageMime = mimeType || 'image/jpeg';
+    lastImageTurns = 0;
+    updatePhotoState();
+    var question = String(elQuestion.value || '').trim();
+    if (question) { askPhoto(lastImageBase64, lastImageMime, question); }
+    else { analyzeImage(lastImageBase64, lastImageMime); }
+  }
+
+  function askAboutLastPhoto() {
+    var question = String(elQuestion.value || '').trim();
+    if (!lastImageBase64) {
+      toast('먼저 사진을 찍거나 골라 주세요');
+      return;
+    }
+    if (!question) {
+      toast('질문을 입력하거나 🎤 말로 질문을 눌러 주세요');
+      elQuestion.focus();
+      return;
+    }
+    askPhoto(lastImageBase64, lastImageMime, question);
+  }
+
+  btnAskAgain.onclick = askAboutLastPhoto;
+
+  elQuestion.addEventListener('keydown', function (event) {
+    if (event.key === 'Enter' || event.keyCode === 13) {
+      event.preventDefault();
+      askAboutLastPhoto();
+    }
+  });
+
+  function updateQuestionMic() {
+    if (!btnAskMic) { return; }
+    if (questionListening) {
+      btnAskMic.textContent = '⏹ 멈추기';
+      btnAskMic.className = 'small listening';
+    } else {
+      btnAskMic.textContent = '🎤 말로 질문';
+      btnAskMic.className = 'small';
+    }
+  }
+
+  function buildQuestionRecognition() {
+    var rec = new SR();
+    rec.lang = 'ko-KR';
+    rec.interimResults = true;
+    rec.continuous = false;
+    rec.maxAlternatives = 1;
+
+    rec.onstart = function () {
+      questionListening = true;
+      updateQuestionMic();
+      setStatus('질문 듣는 중… 말씀하세요');
+    };
+    rec.onresult = function (event) {
+      var shown = '';
+      var finalText = '';
+      for (var i = 0; i < event.results.length; i++) {
+        shown += event.results[i][0].transcript;
+        if (event.results[i].isFinal) { finalText += event.results[i][0].transcript; }
+      }
+      if (shown) { elQuestion.value = shown.trim(); }
+      if (finalText.trim()) {
+        elQuestion.value = finalText.trim();
+        // 사진이 이미 있으면 말이 끝나자마자 그 사진에 물어본다.
+        if (lastImageBase64) { askPhoto(lastImageBase64, lastImageMime, finalText.trim()); }
+        else { toast('사진을 찍거나 골라 주세요 — 입력한 질문은 그대로 둡니다'); }
+      }
+    };
+    rec.onerror = function (event) {
+      questionListening = false;
+      updateQuestionMic();
+      var reason = event.error || 'unknown';
+      var map = {
+        'no-speech': '말소리를 못 들었습니다. 다시 눌러 주세요',
+        'audio-capture': '마이크를 쓸 수 없습니다',
+        'not-allowed': '마이크 권한이 필요합니다',
+        'network': '음성인식 서버 연결 실패',
+        'aborted': '질문 듣기 취소됨'
+      };
+      setStatus(map[reason] || ('질문 인식 오류: ' + reason));
+      log('question speech error: ' + reason);
+    };
+    rec.onend = function () {
+      questionListening = false;
+      updateQuestionMic();
+    };
+    return rec;
+  }
+
+  function startQuestionListening() {
+    if (!SR) {
+      toast('이 브라우저는 음성인식을 지원하지 않습니다. 크롬을 써 주세요.');
+      return;
+    }
+    if (questionListening) { stopQuestionListening(); return; }
+    if (busy) { toast('앞의 작업이 끝날 때까지 기다려 주세요'); return; }
+    if (!questionRecognition) { questionRecognition = buildQuestionRecognition(); }
+    // 통역 마이크가 켜져 있으면 먼저 끄고, 브라우저가 하나만 허용하므로 잠깐 뒤 시작한다.
+    var delay = 0;
+    if (listening) { stopListening(); delay = 300; }
+    var start = function () {
+      try {
+        questionRecognition.start();
+      } catch (e) {
+        questionListening = false;
+        updateQuestionMic();
+        setStatus('질문 인식 시작 실패: ' + e.message);
+      }
+    };
+    if (delay) { setTimeout(start, delay); } else { start(); }
+  }
+
+  function stopQuestionListening() {
+    try { if (questionRecognition) { questionRecognition.stop(); } } catch (e) { /* 무시 */ }
+    questionListening = false;
+    updateQuestionMic();
+  }
+
+  btnAskMic.onclick = function () {
+    if (questionListening) { stopQuestionListening(); } else { startQuestionListening(); }
+  };
+
   // ---------------------------------------------------------------- 사진 고르기
   $('btnGallery').onclick = function () { $('fileGallery').click(); };
   $('btnCamera').onclick = function () { $('fileCamera').click(); };
@@ -945,7 +1200,7 @@
       var mime = file.type || 'image/jpeg';
       if (!base64) { toast('사진을 읽지 못했습니다'); return; }
       log('사진 선택: ' + file.name + ' / ' + Math.round(file.size / 1024) + 'KB');
-      analyzeImage(base64, mime);
+      handlePhotoReady(base64, mime);
     };
     reader.onerror = function () { toast('사진을 읽지 못했습니다'); };
     reader.readAsDataURL(file);
