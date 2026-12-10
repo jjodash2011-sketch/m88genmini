@@ -185,7 +185,7 @@
 
 <header>
   <h1>👓 M88 제미나이</h1>
-  <p class="sub">여행 통역 + 메뉴·간판 사진 안내 · gemini-2.5-flash</p>
+  <p class="sub">여행 통역 + 메뉴·간판 사진 안내 · <span id="modelName">gemini-3.8-flash</span></p>
 </header>
 
 <div class="warnbox" id="fileWarn">
@@ -271,8 +271,12 @@
   'use strict';
 
   // ---------------------------------------------------------------- 상수
-  var MODEL = 'gemini-2.5-flash';
-  var ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models/' + MODEL + ':generateContent';
+  // gemini-2.5-flash 는 새 API 키에서 404(신규 사용자 제공 중단)가 나므로 최신 모델을 기본으로 쓰고,
+  // 404 가 나면 다음 모델로 자동 폴백한다.
+  var MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-2.5-flash'];
+  var MODEL = MODELS[0];           // 화면 표기용 기본 모델
+  var activeModel = MODELS[0];     // 마지막으로 성공한 모델 — 다음 호출은 여기서 시작
+  var API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models/';
   var STORAGE_KEY = 'm88_gemini_key';
   var STORAGE_TARGET = 'm88_target_lang';
 
@@ -307,6 +311,7 @@
   var elAiBadge = $('aiBadge');
   var elFileBadge = $('fileBadge');
   var elApiKey = $('apiKey');
+  var elModelName = $('modelName');
   var elTarget = $('targetLang');
   var elResult = $('result');
   var elLog = $('log');
@@ -705,20 +710,33 @@
     return JSON.parse(body);
   }
 
-  function callGemini(prompt, imageBase64, mimeType, thinkingOff) {
+  function setModelLabel(name) {
+    if (elModelName) { elModelName.textContent = name; }
+  }
+
+  // 404(모델 없음/신규 사용자 차단)면 MODELS 순서대로 다음 모델로 넘어간다.
+  // thinkingConfig 미지원(400/404)은 같은 모델에서 빼고 한 번 더 시도한다.
+  function nextModel(model) {
+    var idx = MODELS.indexOf(model);
+    if (idx >= 0 && idx + 1 < MODELS.length) { return MODELS[idx + 1]; }
+    return '';
+  }
+
+  function callGemini(prompt, imageBase64, mimeType, thinkingOff, modelName) {
     var key = savedKey();
     if (!key) { return Promise.reject(new Error('Gemini API 키를 먼저 저장해 주세요')); }
+    var model = modelName || activeModel || MODELS[0];
     var parts = [{ text: prompt }];
     if (imageBase64) {
       parts.push({ inline_data: { mime_type: mimeType || 'image/jpeg', data: imageBase64 } });
     }
-    var generation = { temperature: 0.2, responseMimeType: 'application/json' };
+    var generation = { responseMimeType: 'application/json' };
     if (thinkingOff !== false) { generation.thinkingConfig = { thinkingBudget: 0 }; }
     var body = {
       contents: [{ role: 'user', parts: parts }],
       generationConfig: generation
     };
-    var url = ENDPOINT + '?key=' + encodeURIComponent(key);
+    var url = API_BASE + model + ':generateContent?key=' + encodeURIComponent(key);
     return fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -727,12 +745,24 @@
       return res.text().then(function (text) {
         if (res.status === 400 || res.status === 404) {
           if (thinkingOff !== false) {
-            return callGemini(prompt, imageBase64, mimeType, false);
+            // thinkingConfig 를 지원하지 않는 모델일 수 있으니 빼고 재시도
+            log('모델 ' + model + ' ' + res.status + ' → thinkingConfig 빼고 재시도');
+            return callGemini(prompt, imageBase64, mimeType, false, model);
           }
-          throw new Error('Gemini ' + res.status + ': ' + text.slice(0, 300));
+          var fallback = nextModel(model);
+          if (fallback) {
+            log('모델 ' + model + ' ' + res.status + ' → ' + fallback + ' 로 폴백');
+            return callGemini(prompt, imageBase64, mimeType, true, fallback);
+          }
+          throw new Error('Gemini ' + res.status + ' (' + model + '): ' + text.slice(0, 300));
         }
         if (!res.ok) {
-          throw new Error('Gemini ' + res.status + ': ' + text.slice(0, 300));
+          throw new Error('Gemini ' + res.status + ' (' + model + '): ' + text.slice(0, 300));
+        }
+        if (model !== activeModel) {
+          activeModel = model;
+          setModelLabel(model);
+          log('사용 모델 확정: ' + model);
         }
         var json = JSON.parse(text);
         var candidates = json.candidates || [];
@@ -975,7 +1005,8 @@
   };
 
   // ---------------------------------------------------------------- 시작
-  log('준비됨 · ' + MODEL);
+  setModelLabel(MODEL);
+  log('준비됨 · 기본 모델 ' + MODEL + ' (404 시 폴백 ' + MODELS.slice(1).join(' → ') + ')');
   if (!isBluetoothAvailable()) {
     setStatus('웹 블루투스 미지원');
     log('navigator.bluetooth 없음 (크롬 https 주소에서 열어야 함)');
