@@ -277,7 +277,7 @@
   </div>
   <button id="btnContinuous" class="continuous-btn">🔄 연속 통역 (상대 말 계속 듣기)</button>
   <div id="listenStatus">준비됨 — 버튼을 누르고 말씀하세요</div>
-  <p class="hint" style="margin-top:6px;">버튼을 누르고 말씀하세요. 상대가 계속 말하면 <b>🔄 연속 통역</b>을 켜 두세요.</p>
+  <p class="hint" style="margin-top:6px;">버튼을 누르고 말씀하세요. 상대가 계속 말하면 <b>🔄 연속 통역</b>을 켜 두세요 — 통역을 읽어 주는 동안에도 🎤 마이크는 계속 듣고 있습니다.</p>
 </section>
 
 <section class="card" id="resultCard">
@@ -285,7 +285,7 @@
   <pre id="result">여기에 통역·안내 결과가 나옵니다.
 
 ① 위의 [🇰🇷 내 말 통역] · [🌐 상대 말 듣기] 를 눌러 말씀하시면 바로 통역합니다.
-② 상대가 계속 말하면 [🔄 연속 통역] 을 켜 두세요 — 끌 때까지 한 문장씩 통역합니다.
+② 상대가 계속 말하면 [🔄 연속 통역] 을 켜 두세요 — 끌 때까지 마이크를 켜 둔 채 한 문장씩 통역해 읽어 줍니다.
 ③ 사진은 아래 [📸 메뉴·안내] · [📷 사진 찍기] 로 고르세요.
 
 Gemini 키가 아직 없으면 아래 2번 칸에서 저장하고, 안경은 필요할 때만 3번 칸에서 연결하세요.</pre>
@@ -450,10 +450,21 @@ Gemini 키가 아직 없으면 아래 2번 칸에서 저장하고, 안경은 필
   var busy = false;
   var continuousMode = false;        // 🔄 연속 통역 켜짐 여부
   var continuousHistory = [];        // 최근 연속 통역 2~3개 (맨 앞이 최신)
+  var continuousQueue = [];          // 아직 통역하지 않은 확정 문장 (오래된 것부터)
+  var continuousSpeakQueue = [];     // 아직 읽지 않은 한국어 통역문
+  var continuousWorking = false;     // 큐의 문장을 통역하는 중
+  var continuousSpeaking = false;    // 큐의 통역문을 읽는 중
+  var continuousInterim = '';        // 지금 듣고 있는 중간 인식문 (👂 표시용)
+  var continuousLastText = '';       // 같은 문장이 두 번 확정되는 것을 막는다
+  var continuousLastAt = 0;          // 그 문장을 받은 시각
+  var continuousDropped = 0;         // 말이 빨라 큐에서 건너뛴 문장 수
+  var continuousStartedAt = 0;       // 인식이 너무 빨리 끝나는지 판단용
   var continuousRestartTimer = null; // 다시 듣기 예약 타이머
   var continuousRetries = 0;         // 연달아 시작에 실패한 횟수
   var CONTINUOUS_MAX_HISTORY = 3;
-  var CONTINUOUS_DELAY = 300;        // 낭독/오류 뒤 다시 듣기까지 기다리는 시간
+  var CONTINUOUS_MAX_QUEUE = 3;      // 통역 대기 최대 문장 수 (넘으면 오래된 것부터 버린다)
+  var CONTINUOUS_MAX_SPEAK_QUEUE = 2; // 낭독 대기 최대 문장 수
+  var CONTINUOUS_DELAY = 150;        // 인식이 끊기면 다시 켜기까지 (짧을수록 덜 잘린다)
   var recognition = null;
   var questionRecognition = null;
   var questionListening = false;
@@ -843,10 +854,12 @@ Gemini 키가 아직 없으면 아래 2번 칸에서 저장하고, 안경은 필
       lastInterim = '';
       speechHandled = false;
       stoppedByUser = false;
+      continuousStartedAt = (typeof Date.now === 'function') ? Date.now() : new Date().getTime();
       updateListenButton();
       if (continuousMode) {
         continuousRetries = 0;
-        setStatus('연속 통역 — ' + sourceLangName() + ' 듣는 중…');
+        continuousInterim = '';
+        updateContinuousStatus();
       } else {
         setStatus((listenMode === 'foreign' ? '상대 말 ' : '내 말 ') + '듣는 중… 말씀하세요');
       }
@@ -865,8 +878,11 @@ Gemini 키가 아직 없으면 아래 2번 칸에서 저장하고, 안경은 필
       }
       if (interimAll) {
         lastInterim = interimAll;
-        // 연속 통역 중에는 결과 창에 쌓인 통역을 지우지 않는다(상태 줄만 바뀐다).
-        if (!continuousMode) {
+        // 연속 통역 중에는 쌓인 통역을 지우지 않고, 듣고 있는 문장만 맨 위에 살짝 보여 준다.
+        if (continuousMode) {
+          continuousInterim = interimAll;
+          renderContinuous(false);
+        } else {
           elResult.textContent = (listenMode === 'foreign' ? '🌐 ' : '🗣️ ') + interimAll;
         }
       }
@@ -874,6 +890,7 @@ Gemini 키가 아직 없으면 아래 2번 칸에서 저장하고, 안경은 필
         var text = finalText.trim();
         speechHandled = true;
         lastInterim = '';
+        if (continuousMode) { continuousInterim = ''; }
         if (text) { handleSpeech(text); }
       }
     };
@@ -913,6 +930,7 @@ Gemini 키가 아직 없으면 아래 2번 칸에서 저장하고, 안경은 필
     rec.onend = function () {
       listening = false;
       updateListenButton();
+      var listened = ((typeof Date.now === 'function') ? Date.now() : new Date().getTime()) - continuousStartedAt;
       // 확정 결과 없이 끝났는데 중간 인식문이 남아 있으면 그 문장으로 통역한다.
       // (마이크 버튼이나 안경 버튼으로 중간에 멈춰도 결과가 나오게)
       if (!speechHandled && lastInterim) {
@@ -920,15 +938,20 @@ Gemini 키가 아직 없으면 아래 2번 칸에서 저장하고, 안경은 필
         lastInterim = '';
         speechHandled = true;
         if (text) {
-          if (busy) {
-            if (continuousMode) { scheduleContinuousRestart(600); }
-            else { toast('앞의 작업이 끝나기를 기다렸다가 다시 눌러 주세요'); }
+          if (continuousMode) {
+            continuousInterim = '';
+            enqueueContinuous(text);
+          } else if (busy) {
+            toast('앞의 작업이 끝나기를 기다렸다가 다시 눌러 주세요');
           } else { handleSpeech(text); }
         }
-        return;
       }
-      // 연속 통역: 이번 인식이 말없이 끝났어도 끄기 전까지 계속 듣는다.
-      if (continuousMode && !busy) { scheduleContinuousRestart(CONTINUOUS_DELAY); }
+      // 연속 통역: 끄기 전까지 마이크를 계속 살린다. 낭독·통역 중이어도 기다리지 않는다.
+      // 다만 방금 시작한 인식이 곧바로 끝난 경우(무한 반복 방지)만 조금 더 쉬였다 다시 켠다.
+      if (continuousMode) {
+        scheduleContinuousRestart(listened >= 0 && listened < 500 ? 600 : CONTINUOUS_DELAY);
+        updateContinuousStatus();
+      }
     };
     return rec;
   }
@@ -945,6 +968,8 @@ Gemini 키가 아직 없으면 아래 2번 칸에서 저장하고, 안경은 필
     listenMode = (mode === 'foreign') ? 'foreign' : 'ko';
     // 상대 말 듣기는 선택한 상대 언어로, 내 말 통역은 한국어로 알아듣는다.
     recognition.lang = (listenMode === 'foreign') ? listenLocale() : 'ko-KR';
+    // 한 번짜리 통역은 예전 그대로 한 문장만 듣는다(연속은 연속 통역이 맡는다).
+    recognition.continuous = false;
     if (busy) { toast('앞의 작업이 끝날 때까지 기다려 주세요'); return; }
     try {
       recognition.start();
@@ -1015,8 +1040,10 @@ Gemini 키가 아직 없으면 아래 2번 칸에서 저장하고, 안경은 필
   };
 
   // ---------------------------------------------------------------- 연속 통역 (🔄)
-  // 상대가 계속 말하는 동안 한 문장이 끝날 때마다 한국어로 통역해 결과 창에 최근 3개를 쌓고,
-  // 낭독이 끝나면 다시 듣기를 스스로 시작한다. [⏹️ 연속 통역 끄기]를 누르면 멈춘다.
+  // 상대가 계속 말하는 동안 한 문장이 끝날 때마다 한국어로 통역해 결과 창에 최근 3개를 쌓는다.
+  // 마이크는 끌 때까지 켜 둔다 — 통역·낭독 중에도 멈추지 않고, 브라우저가 인식을 끊으면
+  // 곧바로 다시 켠다. 확정된 문장은 큐에 쌓아 순서대로 통역·낭독한다.
+  // [⏹️ 연속 통역 끄기]를 누르면 멈춘다.
   function updateContinuousButton() {
     if (!btnContinuous) { return; }
     if (continuousMode) {
@@ -1028,12 +1055,22 @@ Gemini 키가 아직 없으면 아래 2번 칸에서 저장하고, 안경은 필
     }
   }
 
-  function renderContinuous() {
+  function renderContinuous(scroll) {
     var out = ['🔄 연속 통역 · ' + sourceLangName() + ' → 한국어' + (continuousMode ? '' : ' (꺼짐)')];
+    // 지금 듣고 있는 문장을 맨 위에 보여 준다 — 잘 듣고 있는지 바로 알 수 있게.
+    if (continuousMode && continuousInterim) {
+      out.push('👂 듣는 중: ' + continuousInterim);
+    }
     if (!continuousHistory.length) {
       out.push('');
-      out.push('듣고 있습니다. 상대가 말을 마치면 여기에 한국어 통역이 쌓입니다.');
-      showResult(out.join('\n'));
+      out.push(continuousMode
+        ? '듣고 있습니다. 상대가 말을 마치면 여기에 한국어 통역이 쌓입니다.'
+        : '연속 통역이 꺼져 있습니다.');
+      if (continuousDropped) {
+        out.push('');
+        out.push('· 말이 빨라 ' + continuousDropped + '문장은 건너뛰었습니다');
+      }
+      writeContinuous(out, scroll);
       return;
     }
     for (var i = 0; i < continuousHistory.length; i++) {
@@ -1042,7 +1079,22 @@ Gemini 키가 아직 없으면 아래 2번 칸에서 저장하고, 안경은 필
       out.push((i === 0 ? '▶ ' : '· ') + h.time + '  ' + h.korean);
       if (h.original) { out.push('   ' + h.original); }
     }
-    showResult(out.join('\n'));
+    if (continuousDropped) {
+      out.push('');
+      out.push('· 말이 빨라 ' + continuousDropped + '문장은 건너뛰었습니다');
+    }
+    writeContinuous(out, scroll);
+  }
+
+  // 중간 인식(👂)이 바뀔 때마다 화면을 끌어오면 방해되므로 scroll=false 로 조용히 갱신한다.
+  function writeContinuous(lines, scroll) {
+    var text = lines.join('\n');
+    if (scroll === false) {
+      elResult.textContent = text;
+      elResult.scrollTop = 0;
+      return;
+    }
+    showResult(text);
   }
 
   // note 를 주면 통역 실패 표시처럼 안내 문장을 그대로 쌓는다.
@@ -1070,31 +1122,117 @@ Gemini 키가 아직 없으면 아래 2번 칸에서 저장하고, 안경은 필
     }, typeof delay === 'number' ? delay : CONTINUOUS_DELAY);
   }
 
+  // 연속 통역의 상태 줄 — 마이크는 늘 켜져 있고, 지금 통역·낭독 중인지만 알려 준다.
+  function updateContinuousStatus() {
+    if (!continuousMode) { return; }
+    var waiting = continuousQueue.length + (continuousWorking ? 1 : 0);
+    var msg;
+    if (continuousSpeaking) {
+      msg = '연속 통역 — 한국어로 읽는 중… (계속 듣고 있습니다)';
+    } else if (continuousWorking) {
+      msg = '연속 통역 — 통역 중… (계속 듣고 있습니다)';
+    } else if (!listening) {
+      msg = '연속 통역 — 다시 듣는 중…';
+    } else {
+      msg = '연속 통역 — ' + sourceLangName() + ' 듣는 중…';
+    }
+    if (waiting > 0) { msg += ' · 남은 문장 ' + waiting; }
+    setStatus(msg);
+  }
+
+  // 문장이 연달아 확정돼도 버리지 않고 순서대로 통역한다. 마이크는 이 모든 과정에서 켜 둔다.
+  function enqueueContinuous(text) {
+    var t = String(text || '').trim();
+    if (!t || !continuousMode) { return; }
+    // 크롬이 같은 문장을 두 번 확정하는 경우가 있어 바로 잇따를 때만 한 번으로 친다.
+    var now = (typeof Date.now === 'function') ? Date.now() : new Date().getTime();
+    if (t === continuousLastText && now - continuousLastAt < 2000) { return; }
+    continuousLastText = t;
+    continuousLastAt = now;
+    continuousQueue.push(t);
+    // 말이 너무 빨라 큐가 밀리면 오래된 문장부터 버리고 최신 문장 위주로 따라간다.
+    while (continuousQueue.length > CONTINUOUS_MAX_QUEUE) {
+      continuousQueue.shift();
+      continuousDropped += 1;
+      log('연속 통역 — 말이 빨라 문장 하나를 건너뜁니다');
+    }
+    renderContinuous(false);
+    pumpContinuousTranslate();
+  }
+
+  function pumpContinuousTranslate() {
+    if (!continuousMode) { continuousQueue = []; return; }
+    if (continuousWorking) { return; }        // 앞 문장 통역이 끝나면 그때 이어진다
+    if (!continuousQueue.length) { updateContinuousStatus(); return; }
+    var text = continuousQueue.shift();
+    continuousWorking = true;
+    updateContinuousStatus();
+    callGemini(translatePrompt(text, 'foreign'), null, null, true).then(function (data) {
+      continuousWorking = false;
+      if (!continuousMode) { return; }
+      var speech = String((data && data.translation) || '').trim();
+      if (speech) {
+        lastSpoken = speech;
+        lastSpokenLang = 'ko-KR';
+        pushContinuous(text, data);
+      }
+      // 낭독은 따로 줄을 세워, 다음 문장 통역과 겹쳐도 끊기지 않고 차례로 읽는다.
+      queueContinuousSpeech(speech);
+      pumpContinuousTranslate();
+      updateContinuousStatus();
+    }).catch(function (err) {
+      continuousWorking = false;
+      var msg = (err && err.message ? err.message : String(err));
+      log('continuous translate error: ' + msg);
+      if (!continuousMode) { return; }
+      pushContinuous(text, null, '⚠️ 통역 실패: ' + msg);
+      pumpContinuousTranslate();
+      updateContinuousStatus();
+    });
+  }
+
+  function queueContinuousSpeech(text) {
+    var t = String(text || '').trim();
+    if (!t || !continuousMode) { return; }
+    if (continuousSpeakQueue.length >= CONTINUOUS_MAX_SPEAK_QUEUE) { continuousSpeakQueue.shift(); }
+    continuousSpeakQueue.push(t);
+    pumpContinuousSpeech();
+  }
+
+  function pumpContinuousSpeech() {
+    if (!continuousMode) { continuousSpeakQueue = []; return; }
+    if (continuousSpeaking) { return; }        // 앞 문장 낭독이 끝나면 이어진다
+    if (!continuousSpeakQueue.length) { updateContinuousStatus(); return; }
+    var text = continuousSpeakQueue.shift();
+    continuousSpeaking = true;
+    updateContinuousStatus();
+    speak(text, 'ko-KR', function () {
+      continuousSpeaking = false;
+      pumpContinuousSpeech();
+    });
+  }
+
   function restartContinuousListen() {
     if (!continuousMode) { return; }
-    if (busy) { scheduleContinuousRestart(400); return; }
-    if (listening) { scheduleContinuousRestart(CONTINUOUS_DELAY); return; }
-    // 마이크와 낭독이 겹치지 않게 낭독이 끝난 뒤에만 다시 듣는다.
-    if ('speechSynthesis' in window && window.speechSynthesis && window.speechSynthesis.speaking) {
-      scheduleContinuousRestart(CONTINUOUS_DELAY);
-      return;
-    }
+    // 이미 듣고 있으면 그대로 둔다 — 통역·낭독 중에도 마이크는 켜 둔 채로 유지한다.
+    if (listening) { return; }
     if (!recognition) { recognition = buildRecognition(); }
     listenMode = 'foreign';
     try {
       recognition.lang = listenLocale();
+      recognition.continuous = true;   // 문장 사이 짧은 쉼에서도 인식이 끊기지 않게
       recognition.start();
       continuousRetries = 0;
-      setStatus('연속 통역 — ' + sourceLangName() + ' 듣는 중…');
     } catch (e) {
       continuousRetries += 1;
       log('연속 통역 다시 듣기 실패(' + continuousRetries + '): ' + e.message);
-      if (continuousRetries >= 3) {
+      if (continuousRetries >= 5) {
         stopContinuous();
         setStatus('연속 통역을 멈췄습니다 — ' + e.message);
+        toast('음성인식을 다시 시작하지 못했습니다');
         return;
       }
-      scheduleContinuousRestart(700);
+      scheduleContinuousRestart(300);
     }
   }
 
@@ -1109,10 +1247,18 @@ Gemini 키가 아직 없으면 아래 2번 칸에서 저장하고, 안경은 필
     continuousMode = true;
     continuousRetries = 0;
     continuousHistory = [];
+    continuousQueue = [];
+    continuousSpeakQueue = [];
+    continuousWorking = false;
+    continuousSpeaking = false;
+    continuousInterim = '';
+    continuousLastText = '';
+    continuousLastAt = 0;
+    continuousDropped = 0;
     updateContinuousButton();
     updateListenButton();
     renderContinuous();
-    setStatus('연속 통역 — ' + sourceLangName() + ' 듣는 중…');
+    updateContinuousStatus();
     // 듣고 있던 인식이 있으면 끝난 뒤 다시 시작한다.
     if (listening) {
       stoppedByUser = true;
@@ -1126,12 +1272,21 @@ Gemini 키가 아직 없으면 아래 2번 칸에서 저장하고, 안경은 필
   function stopContinuous() {
     var wasOn = continuousMode;
     continuousMode = false;
+    continuousQueue = [];
+    continuousSpeakQueue = [];
+    continuousWorking = false;
+    continuousSpeaking = false;
+    continuousInterim = '';
+    continuousLastText = '';
+    continuousLastAt = 0;
     if (continuousRestartTimer) { clearTimeout(continuousRestartTimer); continuousRestartTimer = null; }
     if (listening) {
       stoppedByUser = true;
       try { if (recognition) { recognition.stop(); } } catch (e) { /* 무시 */ }
       listening = false;
     }
+    // 끄면서 남은 중간 인식문은 버린다 — 이미 쌓아 둔 통역 화면을 한 문장짜리로 덮지 않게.
+    lastInterim = '';
     try { if ('speechSynthesis' in window) { window.speechSynthesis.cancel(); } } catch (e3) { /* 무시 */ }
     updateContinuousButton();
     updateListenButton();
@@ -1147,18 +1302,17 @@ Gemini 키가 아직 없으면 아래 2번 칸에서 저장하고, 안경은 필
 
   function handleSpeech(text) {
     if (!text) { return; }
+    if (continuousMode) {
+      // 연속 통역은 마이크를 켜 둔 채로 큐에 쌓아 순서대로 처리한다(버리지 않는다).
+      if (bleConnected) { sendAiEnd(); }
+      enqueueContinuous(text);
+      return;
+    }
     if (busy) {
-      if (continuousMode) { scheduleContinuousRestart(600); return; }
       toast('앞의 작업이 끝나기를 기다렸다가 다시 눌러 주세요');
       return;
     }
     if (bleConnected) { sendAiEnd(); }
-    if (continuousMode) {
-      // 연속 통역은 결과 창을 쌓아 두고 상태 줄에만 표시한다.
-      setStatus('연속 통역 — 통역 중…');
-      translateText(text, 'foreign');
-      return;
-    }
     var head = (listenMode === 'foreign') ? '🌐 들은 말: ' : '🗣️ 들은 말: ';
     showResult(head + text + '\n\n통역 중…');
     translateText(text, listenMode);
@@ -1344,17 +1498,11 @@ Gemini 키가 아직 없으면 아래 2번 칸에서 저장하고, 안경은 필
 
   function translateText(text, mode) {
     var key = requireKey();
-    if (!key) {
-      if (continuousMode) { scheduleContinuousRestart(1500); }
-      return;
-    }
-    if (busy) {
-      if (continuousMode) { scheduleContinuousRestart(600); }
-      return;
-    }
+    if (!key) { return; }
+    if (busy) { return; }
     var dir = (mode === 'foreign') ? 'foreign' : 'ko';
     busy = true;
-    setStatus(continuousMode ? '연속 통역 — 통역 중…' : '통역 중…');
+    setStatus('통역 중…');
     callGemini(translatePrompt(text, dir), null, null, true).then(function (data) {
       var src = langName(data.source_lang);
       var dst = langName(data.target_lang);
@@ -1362,14 +1510,6 @@ Gemini 키가 아직 없으면 아래 2번 칸에서 저장하고, 안경은 필
       // 상대 말 듣기 모드에서는 결과를 무조건 한국어로 읽어 준다.
       lastSpokenLang = (dir === 'foreign') ? 'ko-KR' : ttsTag(data.target_lang || targetLangCode());
       lastSpoken = speech;
-      if (dir === 'foreign' && continuousMode) {
-        // 연속 통역: 결과 창에 최근 3개를 위로 쌓고, 낭독이 끝나면 다시 듣는다.
-        pushContinuous(text, data);
-        busy = false;
-        setStatus('연속 통역 — ' + sourceLangName() + ' 듣는 중…');
-        speak(speech, lastSpokenLang, function () { scheduleContinuousRestart(CONTINUOUS_DELAY); });
-        return;
-      }
       var lines = [];
       if (dir === 'foreign') {
         lines.push('🌐 상대 말 (' + sourceLangName() + ') → 한국어');
@@ -1396,14 +1536,6 @@ Gemini 키가 아직 없으면 아래 2번 칸에서 저장하고, 안경은 필
     }).catch(function (err) {
       busy = false;
       var msg = (err && err.message ? err.message : String(err));
-      if (continuousMode) {
-        // 연속 통역 중 통역 실패 — 창에 알리고 잠시 뒤 다시 듣는다.
-        log('continuous translate error: ' + msg);
-        setStatus('연속 통역 — 통역 실패, 다시 듣는 중…');
-        pushContinuous(text, null, '⚠️ 통역 실패: ' + msg);
-        scheduleContinuousRestart(1200);
-        return;
-      }
       showResult('통역 실패\n\n' + msg +
         '\n\n· 키가 맞는지 확인해 주세요\n· 인터넷 연결을 확인해 주세요');
       setStatus('통역 오류');
@@ -1750,8 +1882,9 @@ Gemini 키가 아직 없으면 아래 2번 칸에서 저장하고, 안경은 필
       utter.onend = fire;
       utter.onerror = fire;
       window.speechSynthesis.speak(utter);
-      // 낭독이 끝났다는 이벤트가 안 올 때에도 연속 통역이 멈추지 않게 하는 안전장치
-      if (onDone) { setTimeout(fire, Math.min(15000, Math.max(1500, String(text).length * 180))); }
+      // 낭독이 끝났다는 이벤트가 안 올 때에도 연속 통역이 멈추지 않게 하는 안전장치.
+      // 실제 낭독보다 짧으면 다음 문장이 앞 문장을 끊으므로 여유 있게 잡는다.
+      if (onDone) { setTimeout(fire, Math.min(20000, Math.max(2500, 800 + String(text).length * 260))); }
     } catch (e) {
       log('tts error: ' + e.message);
       fire();
