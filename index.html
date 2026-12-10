@@ -232,6 +232,20 @@
     border-color: var(--warn);
     color: #2a1a00;
   }
+  button.live-btn {
+    width: 100%;
+    min-height: 62px;
+    margin-top: 10px;
+    font-size: 18px;
+    background: #1f3a4d;
+    border-color: #2d5a73;
+    color: var(--text);
+  }
+  button.live-btn.on {
+    background: var(--bad);
+    border-color: var(--bad);
+    color: #2a0a0a;
+  }
   #keyDetails summary { font-size: 15px; font-weight: 700; color: var(--text); padding: 4px 0; }
   #keyDetails summary.ok { color: var(--accent); }
   #keyDetails summary.need { color: var(--warn); }
@@ -275,9 +289,10 @@
     <button id="btnSpeakMode" class="mode-btn ko"><span id="lblSpeakMode">🇰🇷 내 말 통역</span><span class="mode-sub" id="subSpeakMode">한국어 → 영어</span></button>
     <button id="btnListenMode" class="mode-btn foreign"><span id="lblListenMode">🌐 상대 말 듣기</span><span class="mode-sub" id="subListenMode">영어 → 한국어</span></button>
   </div>
+  <button id="btnLive" class="live-btn">⚡ 실시간 동시통역</button>
   <button id="btnContinuous" class="continuous-btn">🔄 연속 통역 (상대 말 계속 듣기)</button>
   <div id="listenStatus">준비됨 — 버튼을 누르고 말씀하세요</div>
-  <p class="hint" style="margin-top:6px;">버튼을 누르고 말씀하세요. 상대가 계속 말하면 <b>🔄 연속 통역</b>을 켜 두세요 — 통역을 읽어 주는 동안에도 🎤 마이크는 계속 듣고 있습니다.</p>
+  <p class="hint" style="margin-top:6px;">버튼을 누르고 말씀하세요. 상대가 계속 말하면 <b>🔄 연속 통역</b>을 켜 두세요 — 통역을 읽어 주는 동안에도 🎤 마이크는 계속 듣고 있습니다. <b>⚡ 실시간 동시통역</b>은 상대가 말하는 도중에 바로바로 한국어 음성·자막으로 옮겨 줍니다(끌 때까지 계속).</p>
 </section>
 
 <section class="card" id="resultCard">
@@ -286,7 +301,8 @@
 
 ① 위의 [🇰🇷 내 말 통역] · [🌐 상대 말 듣기] 를 눌러 말씀하시면 바로 통역합니다.
 ② 상대가 계속 말하면 [🔄 연속 통역] 을 켜 두세요 — 끌 때까지 마이크를 켜 둔 채 한 문장씩 통역해 읽어 줍니다.
-③ 사진은 아래 [📸 메뉴·안내] · [📷 사진 찍기] 로 고르세요.
+③ 상대 말이 길거나 빨라도 끊기지 않게 들으려면 [⚡ 실시간 동시통역] — 말하는 도중에 한국어 음성·자막이 바로 나옵니다.
+④ 사진은 아래 [📸 메뉴·안내] · [📷 사진 찍기] 로 고르세요.
 
 Gemini 키가 아직 없으면 아래 2번 칸에서 저장하고, 안경은 필요할 때만 3번 칸에서 연결하세요.</pre>
   <div class="row" style="margin-top:10px;">
@@ -416,6 +432,7 @@ Gemini 키가 아직 없으면 아래 2번 칸에서 저장하고, 안경은 필
   var btnSpeakMode = $('btnSpeakMode');
   var btnListenMode = $('btnListenMode');
   var btnContinuous = $('btnContinuous');
+  var btnLive = $('btnLive');
   var lblSpeakMode = $('lblSpeakMode');
   var lblListenMode = $('lblListenMode');
   var subSpeakMode = $('subSpeakMode');
@@ -473,6 +490,28 @@ Gemini 키가 아직 없으면 아래 2번 칸에서 저장하고, 안경은 필
   var questionStoppedByUser = false;
   var logLines = [];
 
+  // ⚡ 실시간 동시통역 (Gemini Live) 상태
+  var liveMode = false;            // 켜짐 여부
+  var liveWs = null;               // 지금 쓰는 WebSocket
+  var liveSocketSeq = 0;           // 늦게 도착한 예전 소켓 이벤트를 무시하려고
+  var liveModelIdx = 0;            // LIVE_MODELS 안에서 지금 쓰는 모델
+  var liveReady = false;           // setupComplete 를 받아 오디오를 보낼 수 있는 상태
+  var liveFailures = 0;            // setupComplete 못 받고 끊긴 횟수
+  var liveReconnects = 0;          // 정상 세션이 끊겨 다시 이은 횟수
+  var liveOpenTimer = null;        // 다시 연결 예약
+  var liveNotice = '';             // 결과 창에 띄울 연결 안내(오류/폴백)
+  var liveLastError = '';          // 마지막 연결 오류 설명
+  var liveHistory = [];            // 최근 동시통역 3개 (맨 앞이 최신)
+  var liveInLine = '';             // 지금 말하는 중인 원문
+  var liveOutLine = '';            // 지금 나오는 한국어 통역
+  var micStream = null;
+  var micCtx = null;
+  var micSource = null;
+  var micNode = null;
+  var playCtx = null;
+  var playNextTime = 0;            // 다음 오디오를 걸 시각 (끊김 없는 이어 재생)
+  var liveSources = [];            // 재생 중인 오디오 (interrupted 때 멈춘다)
+
   // ---------------------------------------------------------------- 유틸
   var toastTimer = null;
   function toast(text) {
@@ -504,7 +543,7 @@ Gemini 키가 아직 없으면 아래 2번 칸에서 저장하고, 안경은 필
     elBleStatus.textContent = text;
     if (elListenStatus) {
       elListenStatus.textContent = text;
-      elListenStatus.className = (listening || continuousMode) ? 'listening' : '';
+      elListenStatus.className = (listening || continuousMode || liveMode) ? 'listening' : '';
     }
   }
 
@@ -957,6 +996,7 @@ Gemini 키가 아직 없으면 아래 2번 칸에서 저장하고, 안경은 필
   }
 
   function startListening(mode) {
+    if (liveMode) { toast('⚡ 실시간 동시통역을 먼저 끄고 눌러 주세요'); return; }
     if (!SR) {
       toast('이 브라우저는 음성인식을 지원하지 않습니다. 크롬을 써 주세요.');
       showResult('음성인식 안내: 이 브라우저는 음성인식을 지원하지 않습니다.\n\n· 크롬에서 열어 주세요');
@@ -991,7 +1031,20 @@ Gemini 키가 아직 없으면 아래 2번 칸에서 저장하고, 안경은 필
 
   function updateListenButton() {
     if (!btnSpeakMode || !btnListenMode) { return; }
-    if (elListenStatus) { elListenStatus.className = (listening || continuousMode) ? 'listening' : ''; }
+    if (elListenStatus) { elListenStatus.className = (listening || continuousMode || liveMode) ? 'listening' : ''; }
+    if (liveMode) {
+      // ⚡ 실시간 동시통역 중에는 다른 통역 버튼을 침범하지 못하게 잠근다.
+      btnSpeakMode.className = 'mode-btn disabled';
+      btnListenMode.className = 'mode-btn disabled';
+      btnSpeakMode.disabled = true;
+      btnListenMode.disabled = true;
+      if (btnContinuous) { btnContinuous.disabled = true; }
+      if (lblSpeakMode) { lblSpeakMode.textContent = '🇰🇷 내 말 통역'; }
+      if (lblListenMode) { lblListenMode.textContent = '🌐 상대 말 듣기'; }
+      updateModeLabels();
+      return;
+    }
+    if (btnContinuous) { btnContinuous.disabled = false; }
     if (continuousMode) {
       // 연속 통역 중에는 통역 버튼 두 개를 잠그고 [⏹️ 연속 통역 끄기] 로만 멈춘다.
       btnSpeakMode.className = 'mode-btn disabled';
@@ -1238,6 +1291,7 @@ Gemini 키가 아직 없으면 아래 2번 칸에서 저장하고, 안경은 필
 
   function startContinuous() {
     if (continuousMode) { return; }
+    if (liveMode) { toast('⚡ 실시간 동시통역을 먼저 끄고 눌러 주세요'); return; }
     if (!SR) {
       toast('이 브라우저는 음성인식을 지원하지 않습니다. 크롬을 써 주세요.');
       showResult('연속 통역 안내: 이 브라우저는 음성인식을 지원하지 않습니다.\n\n· 크롬에서 열어 주세요');
@@ -1299,6 +1353,634 @@ Gemini 키가 아직 없으면 아래 2번 칸에서 저장하고, 안경은 필
     };
   }
   updateContinuousButton();
+
+  // ---------------------------------------------------------------- ⚡ 실시간 동시통역 (Gemini Live API)
+  // 마이크 소리를 16kHz 16bit PCM 으로 WebSocket 에 계속 보내고, 서버가 돌려주는 24kHz PCM 을
+  // 이어서 재생하면서 자막을 결과 창에 바로바로 그린다. 서버가 이미 한국어 음성을 만들어 주므로
+  // 기기 음성합성(speechSynthesis)은 쓰지 않는다.
+  // 첫 모델이 없거나(404) 설정을 거부해 닫히면 다음 Live 모델로 자동으로 넘어간다.
+  var LIVE_WS_BASE = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=';
+  // chat      : 시스템 지시문으로 '통역만' 하게 하는 범용 Live 모델
+  // translate : 통역 전용 모델 — translationConfig 로 한국어 출력을 고정한다
+  var LIVE_MODELS = [
+    { id: 'gemini-3.8-live', kind: 'chat' },
+    { id: 'gemini-3.5-live-translate-preview', kind: 'translate' },
+    { id: 'gemini-live-2.5-flash-native-audio', kind: 'chat' }
+  ];
+  var LIVE_MAX_HISTORY = 3;
+  var LIVE_MAX_SETUP_FAILURES = 3;   // setupComplete 를 못 받고 끊긴 횟수 한도
+  var LIVE_MAX_RECONNECTS = 6;       // 정상 세션이 끊겨 다시 이은 횟수 한도 (턴이 오면 초기화)
+
+  function updateLiveButton() {
+    if (!btnLive) { return; }
+    if (liveMode) {
+      btnLive.textContent = '⏹️ 동시통역 끄기';
+      btnLive.className = 'live-btn on';
+    } else {
+      btnLive.textContent = '⚡ 실시간 동시통역';
+      btnLive.className = 'live-btn';
+    }
+    btnLive.disabled = false;
+  }
+
+  // 서버에 보내는 첫 메시지 — 모델 종류에 따라 설정이 다르다.
+  function liveSetupMessage() {
+    var model = LIVE_MODELS[liveModelIdx] || LIVE_MODELS[0];
+    var setup = {
+      model: 'models/' + model.id,
+      generationConfig: { responseModalities: ['AUDIO'] },
+      systemInstruction: { parts: [{ text: liveSystemPrompt() }] },
+      // 자막(원문·한국어)을 받으려면 setup 단계에서 켜 둔다.
+      inputAudioTranscription: {},
+      outputAudioTranscription: {}
+    };
+    if (model.kind === 'translate') {
+      // 통역 전용 모델: 외국어 → 한국어로 고정. 한국어가 들리면 따라하지 않고 조용히 있는다.
+      setup.generationConfig.translationConfig = { targetLanguageCode: 'ko', echoTargetLanguage: false };
+    } else {
+      // 15분이 넘는 긴 대화에서도 문맥이 넘치지 않게 오래된 부분을 밀어 낸다.
+      setup.contextWindowCompression = { slidingWindow: {} };
+    }
+    return { setup: setup };
+  }
+
+  function liveSystemPrompt() {
+    var model = LIVE_MODELS[liveModelIdx] || LIVE_MODELS[0];
+    var src = sourceLangName();
+    if (model.kind === 'translate') {
+      return [
+        '너는 여행 중 실시간 통역기다. 들리는 말을 즉시 자연스러운 한국어 구어체로 바꿔 말한다.',
+        '지금 상대는 ' + src + '로 말하고 있을 가능성이 크다. 언어는 들리는 대로 판단한다.',
+        '설명·요약·잡담·인사말을 덧붙이지 않고 통역만 한다.',
+        '숫자·금액·시간·고유명사는 그대로 살린다.'
+      ].join(' ');
+    }
+    return [
+      '너는 여행용 실시간 동시통역기다. 사용자는 한국인이고, 마이크로 상대의 말을 듣고 있다.',
+      '하는 일은 하나뿐이다 — 들리는 외국어를 즉시 자연스러운 한국어 구어체 음성으로 통역한다.',
+      '지금 상대는 ' + src + '(또는 다른 외국어)로 말하고 있을 가능성이 크다. 언어는 들리는 대로 판단한다.',
+      '',
+      '지켜야 할 것:',
+      '1. 질문에 대답하지 않는다. 물음이 들려도 통역만 한다. ("화장실이 어디예요?" 라고 들리면 그대로 한국어로 옮긴다.)',
+      '2. 잡담·인사·설명·요약·메타 발언을 하지 않는다. 통역문 밖에는 아무 말도 하지 않는다.',
+      '3. 들린 말이 이미 한국어이면 아무 말도 하지 않는다.',
+      '4. 한두 문장으로 짧게, 상대가 말을 마치기 전에라도 바로바로 옮긴다.',
+      '5. 숫자·금액·시간·고유명사는 그대로 살린다.',
+      '6. "네", "알겠습니다", "다음과 같습니다" 같은 말을 붙이지 않는다.'
+    ].join('\n');
+  }
+
+  function showLiveNotice(text) {
+    liveNotice = String(text || '');
+    renderLive(false);
+  }
+
+  function renderLive(scroll) {
+    var model = LIVE_MODELS[liveModelIdx] || LIVE_MODELS[0];
+    var out = ['⚡ 실시간 동시통역 · ' + sourceLangName() + ' → 한국어' + (liveMode ? '' : ' (꺼짐)')];
+    out.push('모델 ' + model.id + ' · ' + (liveReady ? '연결됨' : (liveMode ? '연결 중…' : '꺼짐')));
+    if (liveNotice) { out.push(''); out.push(liveNotice); }
+    if (liveInLine) { out.push(''); out.push('👂 ' + liveInLine); }
+    if (liveOutLine) { out.push(''); out.push('→ ' + liveOutLine); }
+    if (!liveHistory.length && !liveInLine && !liveOutLine) {
+      out.push('');
+      out.push(liveMode
+        ? '마이크를 켜 두었습니다. 상대가 말하면 한국어 자막이 여기에 나오고, 소리로도 바로 들려 드립니다.'
+        : '동시통역이 꺼져 있습니다.');
+    }
+    for (var i = 0; i < liveHistory.length; i++) {
+      var h = liveHistory[i];
+      out.push('');
+      out.push((i === 0 ? '▶ ' : '· ') + h.time + '  ' + h.korean);
+      if (h.original) { out.push('   ' + h.original); }
+    }
+    var text = out.join('\n');
+    if (scroll === false) {
+      elResult.textContent = text;
+      elResult.scrollTop = 0;
+      return;
+    }
+    showResult(text);
+  }
+
+  // 자막 조각이 '이어 붙이기'인지 '전체 다시 보내기'인지 구분해서 붙인다.
+  function appendTranscript(prev, chunk) {
+    var a = String(prev || '');
+    var b = String(chunk || '');
+    if (!a) { return b; }
+    if (!b) { return a; }
+    if (b.indexOf(a) === 0) { return b; }
+    if (a.length >= b.length && a.slice(a.length - b.length) === b) { return a; }
+    return a + b;
+  }
+
+  // 이번 턴의 자막을 기록으로 옮긴다 (최근 LIVE_MAX_HISTORY 개만 남긴다).
+  function flushLiveTurn() {
+    var korean = String(liveOutLine || '').trim();
+    var original = String(liveInLine || '').trim();
+    liveInLine = '';
+    liveOutLine = '';
+    if (!korean) { return false; }
+    if (liveHistory.length && liveHistory[0].korean === korean) {
+      liveHistory[0].time = timeStamp();
+      return true;
+    }
+    liveHistory.unshift({ time: timeStamp(), korean: korean, original: original });
+    while (liveHistory.length > LIVE_MAX_HISTORY) { liveHistory.pop(); }
+    return true;
+  }
+
+  // ---------------------------------------------------------------- 마이크 (16kHz Int16 PCM)
+  function makeAudioContext(rate) {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) { return null; }
+    if (rate) {
+      try { return new AC({ sampleRate: rate }); } catch (e) { /* 이 브라우저가 요청 샘플레이트를 못 받으면 기본값 */ }
+    }
+    try { return new AC(); } catch (e2) { return null; }
+  }
+
+  function micErrorGuide(err) {
+    var name = (err && err.name) ? String(err.name) : '';
+    if (name === 'NotAllowedError' || name === 'SecurityError') { return '마이크 권한이 거부되었습니다'; }
+    if (name === 'NotFoundError' || name === 'DevicesNotFoundError') { return '마이크를 찾지 못했습니다'; }
+    if (name === 'NotReadableError' || name === 'TrackStartError') { return '다른 앱이 마이크를 쓰고 있습니다'; }
+    return (err && err.message) ? String(err.message) : '마이크를 열지 못했습니다';
+  }
+
+  function openMic() {
+    return navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }
+    }).then(function (stream) {
+      micStream = stream;
+      micCtx = makeAudioContext(16000);
+      if (!micCtx || !micCtx.createScriptProcessor) {
+        throw new Error('이 브라우저에서 마이크 소리를 처리할 수 없습니다');
+      }
+      micSource = micCtx.createMediaStreamSource(stream);
+      micNode = micCtx.createScriptProcessor(2048, 1, 1);
+      micNode.onaudioprocess = onMicAudio;
+      micSource.connect(micNode);
+      // 스피커로 되돌아가는 하울링을 막으려고 볼륨 0 노드를 거쳐 연결한다(연결은 해야 동작한다).
+      var mute = null;
+      if (micCtx.createGain) {
+        mute = micCtx.createGain();
+        if (mute.gain) { mute.gain.value = 0; }
+      }
+      if (mute) {
+        micNode.connect(mute);
+        mute.connect(micCtx.destination);
+      } else {
+        micNode.connect(micCtx.destination);
+      }
+      log('실시간 동시통역 마이크 열림 — ' + micCtx.sampleRate + 'Hz → 16kHz PCM');
+      return true;
+    });
+  }
+
+  function closeMic() {
+    micNode = null;
+    micSource = null;
+    if (micCtx) {
+      try { micCtx.close(); } catch (e) { /* 무시 */ }
+      micCtx = null;
+    }
+    if (micStream) {
+      try {
+        var tracks = micStream.getTracks ? micStream.getTracks() : [];
+        for (var i = 0; i < tracks.length; i++) { tracks[i].stop(); }
+      } catch (e2) { /* 무시 */ }
+      micStream = null;
+    }
+  }
+
+  // 샘플레이트가 16kHz 가 아니면(브라우저가 요청을 무시한 경우) 선형 보간으로 줄인다.
+  function downsampleTo16k(input, srcRate) {
+    var rate = srcRate || 16000;
+    if (rate === 16000) { return input; }
+    var ratio = rate / 16000;
+    var len = Math.floor(input.length / ratio);
+    if (len <= 0) { return new Float32Array(0); }
+    var out = new Float32Array(len);
+    for (var i = 0; i < len; i++) {
+      var pos = i * ratio;
+      var i0 = Math.floor(pos);
+      var i1 = (i0 + 1 < input.length) ? i0 + 1 : i0;
+      var frac = pos - i0;
+      out[i] = input[i0] * (1 - frac) + input[i1] * frac;
+    }
+    return out;
+  }
+
+  function floatToInt16(samples) {
+    var out = new Int16Array(samples.length);
+    for (var i = 0; i < samples.length; i++) {
+      var s = samples[i];
+      if (s > 1) { s = 1; } else if (s < -1) { s = -1; }
+      out[i] = s < 0 ? Math.round(s * 32768) : Math.round(s * 32767);
+    }
+    return out;
+  }
+
+  function bytesToBase64(bytes) {
+    var bin = '';
+    var step = 8192;
+    for (var i = 0; i < bytes.length; i += step) {
+      var end = (i + step < bytes.length) ? i + step : bytes.length;
+      var slice = bytes.subarray ? bytes.subarray(i, end) : Array.prototype.slice.call(bytes, i, end);
+      bin += String.fromCharCode.apply(null, slice);
+    }
+    return btoa(bin);
+  }
+
+  function base64ToBytes(b64) {
+    var bin = atob(String(b64 || ''));
+    var out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) { out[i] = bin.charCodeAt(i) & 0xff; }
+    return out;
+  }
+
+  // 마이크에서 128ms(2048샘플)씩 받자마자 16kHz Int16 으로 바꿔 보낸다.
+  function onMicAudio(ev) {
+    if (!liveMode || !liveReady || !liveWs) { return; }
+    if (liveWs.readyState !== 1) { return; }
+    var input = null;
+    try { input = ev.inputBuffer.getChannelData(0); } catch (e) { return; }
+    if (!input || !input.length) { return; }
+    var pcm = floatToInt16(downsampleTo16k(input, (micCtx && micCtx.sampleRate) || 16000));
+    if (!pcm.length) { return; }
+    var msg = {
+      realtimeInput: { audio: { mimeType: 'audio/pcm;rate=16000', data: bytesToBase64(new Uint8Array(pcm.buffer)) } }
+    };
+    try { liveWs.send(JSON.stringify(msg)); } catch (e2) { log('마이크 전송 실패: ' + e2.message); }
+  }
+
+  // ---------------------------------------------------------------- 재생 (24kHz Int16 PCM)
+  function ensurePlayCtx() {
+    if (playCtx) { return playCtx; }
+    playCtx = makeAudioContext(24000);
+    if (playCtx && playCtx.state === 'suspended' && playCtx.resume) {
+      try { playCtx.resume(); } catch (e) { /* 무시 */ }
+    }
+    return playCtx;
+  }
+
+  function playLiveAudio(b64) {
+    var bytes = base64ToBytes(b64);
+    var count = Math.floor(bytes.length / 2);
+    if (count <= 0) { return; }
+    var ctx = ensurePlayCtx();
+    if (!ctx) { return; }
+    var buffer;
+    try { buffer = ctx.createBuffer(1, count, 24000); } catch (e) {
+      log('실시간 동시통역 재생 버퍼 실패: ' + e.message);
+      return;
+    }
+    var ch = buffer.getChannelData(0);
+    for (var i = 0; i < count; i++) {
+      var v = bytes[2 * i] | (bytes[2 * i + 1] << 8);
+      if (v >= 32768) { v -= 65536; }
+      ch[i] = v / 32768;
+    }
+    var src = ctx.createBufferSource();
+    src.buffer = buffer;
+    if (src.connect) { src.connect(ctx.destination); }
+    var now = ctx.currentTime;
+    if (!playNextTime || playNextTime < now + 0.03) { playNextTime = now + 0.06; }
+    try { src.start(playNextTime); } catch (e2) {
+      log('실시간 동시통역 재생 실패: ' + e2.message);
+      return;
+    }
+    playNextTime += count / 24000;
+    liveSources.push(src);
+    src.onended = function () { removeLiveSource(src); };
+  }
+
+  function removeLiveSource(src) {
+    for (var i = 0; i < liveSources.length; i++) {
+      if (liveSources[i] === src) { liveSources.splice(i, 1); return; }
+    }
+  }
+
+  // interrupted(상대가 끼어들 때) 와 끄기에서 재생 중인 소리를 모두 버린다.
+  function stopPlayback() {
+    for (var i = 0; i < liveSources.length; i++) {
+      try { if (liveSources[i].stop) { liveSources[i].stop(); } } catch (e) { /* 무시 */ }
+    }
+    liveSources = [];
+    playNextTime = playCtx ? playCtx.currentTime : 0;
+  }
+
+  // ---------------------------------------------------------------- WebSocket
+  function liveDecodeText(buf) {
+    try {
+      if (typeof TextDecoder !== 'undefined') { return new TextDecoder('utf-8').decode(new Uint8Array(buf)); }
+    } catch (e) { /* 아래로 */ }
+    var bytes = new Uint8Array(buf);
+    var s = '';
+    for (var i = 0; i < bytes.length; i++) { s += String.fromCharCode(bytes[i]); }
+    try { return decodeURIComponent(escape(s)); } catch (e2) { return s; }
+  }
+
+  function handleLiveFrame(data) {
+    if (data === null || data === undefined) { return; }
+    if (typeof data === 'string') { handleLiveText(data); return; }
+    if (typeof data.text === 'function') {                 // Blob
+      data.text().then(function (text) { handleLiveText(text); }, function () { /* 무시 */ });
+      return;
+    }
+    if (typeof ArrayBuffer !== 'undefined' && data instanceof ArrayBuffer) {
+      handleLiveText(liveDecodeText(data));
+      return;
+    }
+    if (data.buffer && typeof data.byteLength === 'number') {
+      handleLiveText(liveDecodeText(data.buffer));
+      return;
+    }
+    handleLiveText(String(data));
+  }
+
+  function handleLiveText(text) {
+    if (!liveMode) { return; }
+    var msg;
+    try { msg = JSON.parse(text); } catch (e) {
+      log('실시간 동시통역 응답 해석 실패: ' + String(text).slice(0, 120));
+      return;
+    }
+    if (!msg || typeof msg !== 'object') { return; }
+    if (msg.error) {
+      var detail = (msg.error.message || JSON.stringify(msg.error));
+      liveLastError = 'Gemini: ' + detail;
+      log('실시간 동시통역 서버 오류: ' + detail);
+      showLiveNotice('⚠️ ' + liveLastError);
+      return;
+    }
+    if (msg.setupComplete) {
+      liveReady = true;
+      liveFailures = 0;
+      liveReconnects = 0;
+      liveNotice = '';
+      log('실시간 동시통역 준비 완료 — ' + (LIVE_MODELS[liveModelIdx] || {}).id);
+      setStatus('실시간 동시통역 — 듣고 한국어로 옮기는 중… (끌 때까지 계속)');
+      renderLive(false);
+      return;
+    }
+    if (msg.goAway) {
+      log('실시간 동시통역 goAway — 세션을 새로 연다');
+      reconnectLive('세션 시간이 다 되어 새로 연결');
+      return;
+    }
+    if (msg.serverContent) { handleLiveServerContent(msg.serverContent); }
+  }
+
+  function handleLiveServerContent(sc) {
+    if (sc.interrupted) {
+      log('실시간 동시통역 interrupted — 재생 중이던 소리를 비웁니다');
+      stopPlayback();
+      liveOutLine = '';
+      liveInLine = '';
+    }
+    var turn = sc.modelTurn;
+    if (turn && turn.parts) {
+      for (var i = 0; i < turn.parts.length; i++) {
+        var part = turn.parts[i];
+        var inline = part && (part.inlineData || part.inline_data);
+        if (!inline || !inline.data) { continue; }
+        if (inline.mimeType && String(inline.mimeType).indexOf('audio') < 0) { continue; }
+        playLiveAudio(inline.data);
+      }
+    }
+    var outText = sc.outputTranscription && sc.outputTranscription.text;
+    if (outText) {
+      liveOutLine = appendTranscript(liveOutLine, outText);
+      liveNotice = '';
+      renderLive(false);
+    }
+    var inText = sc.inputTranscription && sc.inputTranscription.text;
+    if (inText) {
+      liveInLine = appendTranscript(liveInLine, inText);
+      renderLive(false);
+    }
+    if (sc.turnComplete) {
+      liveReconnects = 0;
+      var had = flushLiveTurn();
+      if (had) { renderLive(); } else { renderLive(false); }
+      if (liveMode) { setStatus('실시간 동시통역 — 듣고 한국어로 옮기는 중… (끌 때까지 계속)'); }
+    }
+  }
+
+  function closeLiveSocket() {
+    liveSocketSeq += 1;
+    var ws = liveWs;
+    liveWs = null;
+    liveReady = false;
+    if (!ws) { return; }
+    ws.onopen = null;
+    ws.onmessage = null;
+    ws.onerror = null;
+    ws.onclose = null;
+    try { ws.close(); } catch (e) { /* 무시 */ }
+  }
+
+  function openLiveSocket(key) {
+    if (!liveMode) { return; }
+    closeLiveSocket();
+    var model = LIVE_MODELS[liveModelIdx] || LIVE_MODELS[0];
+    var seq = liveSocketSeq;
+    var ws;
+    try {
+      ws = new WebSocket(LIVE_WS_BASE + encodeURIComponent(key));
+    } catch (e) {
+      log('실시간 동시통역 WebSocket 생성 실패: ' + e.message);
+      onLiveClose({ code: 0, reason: String(e.message || e) });
+      return;
+    }
+    liveWs = ws;
+    liveReady = false;
+    try { ws.binaryType = 'arraybuffer'; } catch (e2) { /* 무시 */ }
+    ws.onopen = function () {
+      if (seq !== liveSocketSeq) { return; }
+      log('실시간 동시통역 WebSocket 열림 — setup 전송 (' + model.id + ')');
+      try { ws.send(JSON.stringify(liveSetupMessage())); } catch (e3) {
+        log('실시간 동시통역 setup 전송 실패: ' + e3.message);
+      }
+      setStatus('실시간 동시통역 — ' + model.id + ' 설정 중…');
+    };
+    ws.onmessage = function (event) {
+      if (seq !== liveSocketSeq) { return; }
+      handleLiveFrame(event && event.data);
+    };
+    ws.onerror = function () { log('실시간 동시통역 WebSocket 오류'); };
+    ws.onclose = function (event) {
+      if (seq !== liveSocketSeq) { return; }
+      onLiveClose(event);
+    };
+  }
+
+  function scheduleLiveOpen(delay) {
+    if (!liveMode) { return; }
+    if (liveOpenTimer) { clearTimeout(liveOpenTimer); }
+    liveOpenTimer = setTimeout(function () {
+      liveOpenTimer = null;
+      if (!liveMode) { return; }
+      var key = savedKey();
+      if (!key) { stopLive('Gemini API 키가 없습니다'); return; }
+      openLiveSocket(key);
+    }, typeof delay === 'number' ? delay : 500);
+  }
+
+  function reconnectLive(why) {
+    if (!liveMode) { return; }
+    liveReconnects += 1;
+    if (liveReconnects > LIVE_MAX_RECONNECTS) {
+      stopLive('동시통역 연결을 이어 가지 못했습니다');
+      showResult('⚡ 실시간 동시통역 안내: 연결이 자꾸 끊깁니다\n\n· 마지막 안내: ' + why +
+        '\n\n· 잠시 뒤 [⚡ 실시간 동시통역] 을 다시 눌러 주세요' +
+        '\n· 계속되면 Gemini 키의 사용 한도와 인터넷 상태를 확인해 주세요');
+      return;
+    }
+    closeLiveSocket();
+    showLiveNotice('연결을 새로 여는 중… (' + why + ')');
+    setStatus('실시간 동시통역 — 다시 연결 중…');
+    scheduleLiveOpen(400);
+  }
+
+  function onLiveClose(ev) {
+    var wasReady = liveReady;
+    var code = (ev && typeof ev.code === 'number') ? ev.code : 0;
+    var reason = (ev && ev.reason) ? String(ev.reason) : '';
+    liveReady = false;
+    liveWs = null;
+    if (!liveMode) { return; }
+    var model = LIVE_MODELS[liveModelIdx] || LIVE_MODELS[0];
+    var detail = (code ? ' (code ' + code + ')' : '') + (reason ? ' — ' + reason.slice(0, 200) : '');
+    log('실시간 동시통역 연결 닫힘: ' + model.id + detail);
+    if (!wasReady) {
+      // setupComplete 를 못 받았다 = 모델이 없거나(404) 이 설정을 거부했다 → 다음 Live 모델로
+      liveFailures += 1;
+      liveLastError = model.id + ' 연결 실패' + detail;
+      var next = liveModelIdx + 1;
+      if (next < LIVE_MODELS.length) {
+        liveModelIdx = next;
+        var nm = LIVE_MODELS[next];
+        showLiveNotice('⚠️ ' + model.id + ' 연결 실패' + detail + '\n→ ' + nm.id + ' 로 다시 시도합니다');
+        setStatus('실시간 동시통역 — ' + nm.id + ' 로 다시 시도 중…');
+        scheduleLiveOpen(350);
+        return;
+      }
+      if (liveFailures <= LIVE_MAX_SETUP_FAILURES) {
+        showLiveNotice('⚠️ ' + model.id + ' 연결 실패' + detail +
+          '\n잠시 뒤 다시 시도합니다 (' + liveFailures + '/' + LIVE_MAX_SETUP_FAILURES + ')');
+        scheduleLiveOpen(1200);
+        return;
+      }
+      var why = liveLastError || (model.id + detail);
+      stopLive('실시간 동시통역을 시작하지 못했습니다');
+      showResult('⚡ 실시간 동시통역 연결 실패\n\n· ' + why +
+        '\n\n· 크롬에서 https 주소로 열었는지 확인해 주세요' +
+        '\n· Gemini 키가 맞는지, Live API 사용이 막히지 않았는지 확인해 주세요' +
+        '\n· 잠시 뒤 [⚡ 실시간 동시통역] 을 다시 눌러 보세요');
+      return;
+    }
+    // 정상 세션이 끊겼다(세션 수명 만료·네트워크 순단) → 새 세션으로 다시 잇는다.
+    reconnectLive('연결이 끊김' + detail);
+  }
+
+  // ---------------------------------------------------------------- 시작/끝
+  function startLive() {
+    if (liveMode) { return; }
+    var key = requireKey();
+    if (!key) { return; }
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setStatus('실시간 동시통역 — 마이크를 쓸 수 없음');
+      showResult('⚡ 실시간 동시통역을 켤 수 없습니다\n\n· 이 브라우저는 마이크 녹음을 지원하지 않습니다\n· 크롬에서 https 주소로 열어 주세요');
+      return;
+    }
+    if (typeof WebSocket === 'undefined') {
+      setStatus('실시간 동시통역 — WebSocket 미지원');
+      showResult('⚡ 실시간 동시통역을 켤 수 없습니다\n\n· 이 브라우저는 WebSocket 을 지원하지 않습니다\n· 크롬에서 열어 주세요');
+      return;
+    }
+    // 다른 통역이 켜져 있으면 정리하고 넘어간다(마이크를 두 곳에서 쓰지 않게).
+    if (continuousMode) { stopContinuous(); }
+    if (listening) { stopListening(); }
+    if (questionListening) { stopQuestionListening(); }
+    try { if ('speechSynthesis' in window) { window.speechSynthesis.cancel(); } } catch (e0) { /* 무시 */ }
+
+    liveMode = true;
+    liveModelIdx = 0;
+    liveReady = false;
+    liveFailures = 0;
+    liveReconnects = 0;
+    liveNotice = '';
+    liveLastError = '';
+    liveHistory = [];
+    liveInLine = '';
+    liveOutLine = '';
+    // 재생용 AudioContext 는 버튼을 누른 이 순간(사용자 조작)에 미리 만든다.
+    // 나중에 서버 음성이 올 때 만들면 모바일 크롬이 소리를 막을 수 있다.
+    ensurePlayCtx();
+    updateLiveButton();
+    updateListenButton();
+    setStatus('실시간 동시통역 연결 중… (마이크 허용을 눌러 주세요)');
+    renderLive();
+    log('실시간 동시통역 시작 — ' + LIVE_MODELS[0].id);
+
+    openMic().then(function () {
+      if (!liveMode) { closeMic(); return; }
+      openLiveSocket(key);
+    }, function (err) {
+      var msg = micErrorGuide(err);
+      log('실시간 동시통역 마이크 오류: ' + msg);
+      stopLive('마이크를 열지 못했습니다');
+      showResult('⚡ 실시간 동시통역 안내: ' + msg + '\n\n' +
+        '· 주소창의 마이크 허용(권한)을 확인해 주세요\n' +
+        '· https 주소로 열어야 마이크를 쓸 수 있습니다\n' +
+        '· 다른 앱이 마이크를 쓰고 있으면 끝내고 다시 눌러 주세요');
+    });
+  }
+
+  function stopLive(reason) {
+    var wasOn = liveMode;
+    liveMode = false;
+    liveReady = false;
+    if (liveOpenTimer) { clearTimeout(liveOpenTimer); liveOpenTimer = null; }
+    if (liveWs) {
+      try {
+        if (liveWs.readyState === 1) {
+          liveWs.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } }));
+        }
+      } catch (e) { /* 무시 */ }
+    }
+    closeLiveSocket();
+    closeMic();
+    stopPlayback();
+    if (playCtx) {
+      try { playCtx.close(); } catch (e2) { /* 무시 */ }
+      playCtx = null;
+    }
+    playNextTime = 0;
+    liveSources = [];
+    var hadText = flushLiveTurn();
+    liveNotice = '';
+    updateLiveButton();
+    updateListenButton();
+    if (!wasOn) { return; }
+    setStatus(reason || '실시간 동시통역을 껐습니다');
+    if (hadText || liveHistory.length) {
+      renderLive(false);
+    } else {
+      elResult.textContent = (reason ? reason + '\n\n' : '⚡ 실시간 동시통역이 꺼졌습니다.\n\n') +
+        '상대가 다시 말하면 [⚡ 실시간 동시통역] 을 켜세요.';
+    }
+  }
+
+  if (btnLive) {
+    btnLive.onclick = function () {
+      if (liveMode) { stopLive(); } else { startLive(); }
+    };
+  }
+  updateLiveButton();
 
   function handleSpeech(text) {
     if (!text) { return; }
