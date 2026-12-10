@@ -749,10 +749,13 @@
             log('모델 ' + model + ' ' + res.status + ' → thinkingConfig 빼고 재시도');
             return callGemini(prompt, imageBase64, mimeType, false, model);
           }
-          var fallback = nextModel(model);
-          if (fallback) {
-            log('모델 ' + model + ' ' + res.status + ' → ' + fallback + ' 로 폴백');
-            return callGemini(prompt, imageBase64, mimeType, true, fallback);
+          if (res.status === 404) {
+            // 모델이 없거나 이 키에 제공되지 않음 → 다음 모델로
+            var fallback = nextModel(model);
+            if (fallback) {
+              log('모델 ' + model + ' 404 → ' + fallback + ' 로 폴백');
+              return callGemini(prompt, imageBase64, mimeType, true, fallback);
+            }
           }
           throw new Error('Gemini ' + res.status + ' (' + model + '): ' + text.slice(0, 300));
         }
