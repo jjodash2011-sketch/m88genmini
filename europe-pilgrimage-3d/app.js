@@ -338,7 +338,8 @@
     minZoom: 3,
     maxZoom: 17,
     attributionControl: false,
-    fadeDuration: 0
+    fadeDuration: 0,
+    pixelRatio: Math.min(window.devicePixelRatio || 1, 2)
   });
   window.__map = map;
 
@@ -552,6 +553,7 @@
   var needSnap = false, forceSnap = false;
   var lastKm = 0;
   var dragging = false, wasPlayingBeforeDrag = false;
+  var slidesCamAcc = 0;
 
   function zAdj() {
     var w = map.getContainer().clientWidth;
@@ -659,7 +661,12 @@
       var tz3 = DWELL_ZOOM[g.i0] + zAdj() * 0.7 + 0.35 * frac;
       var tp3 = 46 - 6 * frac;
       var tb3 = orbit0[g.i0] + ORBIT_DEG * frac;
-      applyCamera([sp0.lon, sp0.lat], tz3, tp3, tb3, padTarget('dwell'), snap, dt);
+      // 큰 슬라이드가 지도를 덮고 있는 동안은 카메라 갱신을 줄여 배터리·발열을 아낀다
+      slidesCamAcc += dt;
+      if (compact || snap || slidesCamAcc >= 0.25) {
+        slidesCamAcc = 0;
+        applyCamera([sp0.lon, sp0.lat], tz3, tp3, tb3, padTarget('dwell'), snap, dt);
+      }
       lastKm = KM_TO[g.i0];
     } else {   // arrive · pause
       var sp = MAPPED[step.si];
