@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#07101a">
-<meta name="description" content="유럽 성지순례 2026 — 실제 위성사진과 3D 지형 위를 드론처럼 날아가는 순례길 플라이오버">
+<meta name="description" content="유럽 성지순례 2026 — 실제 위성사진과 3D 지형 위를 드론처럼 날아가는 순례길 플라이오버 · 장소별 사진 슬라이드쇼와 김동우 비오로 신부님 순례기">
 <title>유럽 성지순례 2026 · 3D 위성 지도</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -58,7 +58,7 @@
 </section>
 
 <section class="sheet" id="sheetList" aria-label="일정 목록">
-  <div class="sheet-head"><h3>일정 · 30장의 사진</h3><button class="xbtn" type="button" data-close aria-label="닫기">✕</button></div>
+  <div class="sheet-head"><h3>일정 · 날짜별 사진</h3><button class="xbtn" type="button" data-close aria-label="닫기">✕</button></div>
   <div class="sheet-body" id="listBody"></div>
 </section>
 
@@ -67,11 +67,11 @@
   <div class="sheet-body" id="journalBody"></div>
 </section>
 
+<!-- 1단계: 장소(날짜)별 사진 슬라이드쇼 (최대 10장) -->
 <div id="slides" aria-hidden="true">
   <div class="sl-top">
     <span class="sl-day" id="slDay">DAY 1 / 14 · 4/18 토</span>
     <span class="sl-title" id="slTitle">출국 · 로마 도착</span>
-    <button type="button" class="sl-close" id="slClose" aria-label="지도로 돌아가기 (건너뛰기)">🗺 지도로</button>
   </div>
   <div class="sl-stage" id="slStage">
     <img id="slImg" alt="">
@@ -79,9 +79,6 @@
   <div class="sl-cap">
     <b id="slPlace"></b>
     <span class="sl-meta" id="slMeta"></span>
-    <p class="sl-text" id="slText"></p>
-    <p class="sl-story" id="slStory"></p>
-    <button type="button" class="sl-jr" id="slJr">📖 오늘의 순례기</button>
   </div>
   <div class="sl-status">
     <div class="sl-dots" id="slDots"></div>
@@ -92,9 +89,33 @@
     <button type="button" id="slPrev" aria-label="이전 사진">◀ 이전</button>
     <button type="button" id="slPlayBtn" aria-label="일시정지 · 계속">⏸</button>
     <button type="button" id="slNext" aria-label="다음 사진">다음 ▶</button>
-    <button type="button" id="slMini" aria-label="작은 카드로 보기">▫ 작게</button>
+  </div>
+  <div class="sl-ctrl2">
+    <button type="button" id="slJr" aria-label="신부님 글 보기 (건너뛰기)">📖 신부님 글 보기</button>
+    <button type="button" id="slClose" aria-label="지도로 돌아가기 (건너뛰기)">🗺 지도로</button>
   </div>
 </div>
+
+<!-- 2단계: 김동우 비오로 신부님 순례기 읽기 카드 -->
+<section id="storyCard" aria-hidden="true" aria-label="김동우 비오로 신부님 순례기">
+  <article class="sc-card">
+    <header class="sc-head">
+      <p class="sc-kicker">📖 김동우 비오로 신부님 순례기</p>
+      <p class="sc-meta" id="scMeta">DAY 1 · 4/18 토</p>
+      <h2 class="sc-title" id="scTitle">인천 → 로마</h2>
+    </header>
+    <div class="sc-body" id="scBody">
+      <p id="scText"></p>
+      <p class="sc-sign">— 순례단 동반 신부, 김동우 비오로</p>
+    </div>
+    <div class="sc-prog"><i id="scProg"></i></div>
+    <div class="sc-ctrl">
+      <button type="button" id="scPrevPhoto" aria-label="이전 사진으로">◀ 이전 사진</button>
+      <button type="button" id="scPlayBtn" aria-label="일시정지 · 계속">⏸ 계속</button>
+      <button type="button" id="scNext" class="primary" aria-label="다음 장소로 출발">다음 장소로 출발 ▶</button>
+    </div>
+  </article>
+</section>
 
 <div id="intro" aria-hidden="true">
   <div class="intro-inner">

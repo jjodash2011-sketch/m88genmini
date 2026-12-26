@@ -141,7 +141,7 @@ button{font-family:inherit;cursor:pointer}
 .sl-close{flex:0 0 auto;height:42px;padding:0 12px;border-radius:12px;border:1px solid rgba(255,255,255,.22);
   background:rgba(255,255,255,.10);color:#fff;font-size:12px;font-weight:800;white-space:nowrap}
 .sl-close:active{transform:scale(.96)}
-.sl-stage{flex:1 1 auto;min-height:0;display:flex;align-items:center;justify-content:center;position:relative}
+.sl-stage{flex:1 1 auto;min-height:0;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden;border-radius:16px}
 #slImg{max-width:100%;max-height:100%;width:auto;height:auto;border-radius:14px;background:#0d141d;
   box-shadow:0 26px 70px rgba(0,0,0,.72),0 0 0 1px rgba(255,255,255,.08);transform-origin:50% 50%;
   animation:kb 3.6s ease-out both}
@@ -163,18 +163,62 @@ button{font-family:inherit;cursor:pointer}
 .sl-prog{height:2px;border-radius:2px;background:rgba(255,255,255,.14);margin:8px 6px 0;overflow:hidden;flex:0 0 auto}
 .sl-prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ffb02e,#FFD166)}
 .sl-ctrl{display:flex;gap:6px;margin-top:8px;flex:0 0 auto}
-.sl-ctrl button{flex:1 1 0;height:46px;border-radius:13px;border:1px solid var(--line);background:rgba(255,255,255,.09);
-  color:#fff;font-size:12.5px;font-weight:800;padding:0 4px;white-space:nowrap}
+.sl-ctrl button{flex:1 1 0;height:48px;border-radius:13px;border:1px solid var(--line);background:rgba(255,255,255,.09);
+  color:#fff;font-size:13px;font-weight:800;padding:0 4px;white-space:nowrap}
 .sl-ctrl button:active{transform:scale(.96)}
 .sl-ctrl #slPlayBtn{flex:0 0 58px;background:linear-gradient(180deg,#ffe08a,#ffb02e);color:#1a1200;border:0;font-size:18px}
-.sl-ctrl #slMini{flex:0 0 78px;font-size:11.5px;color:var(--txt-2)}
+.sl-ctrl2{display:flex;gap:6px;margin-top:6px;flex:0 0 auto}
+.sl-ctrl2 button{flex:1 1 0;height:44px;border-radius:13px;border:1px solid var(--line);background:rgba(255,255,255,.05);
+  color:var(--txt-2);font-size:12.5px;font-weight:800;padding:0 4px;white-space:nowrap}
+.sl-ctrl2 button:active{transform:scale(.96)}
+.sl-ctrl2 #slJr{flex:1.35 1 0;border-color:rgba(255,209,102,.45);background:rgba(255,209,102,.12);color:var(--gold)}
 @media (max-height:620px){
-  .sl-text,.sl-story{display:none}
-  .sl-jr{margin-top:4px}
+  .sl-cap{padding-top:6px}
+  .sl-ctrl button{height:42px}.sl-ctrl2 button{height:38px}
 }
 @media (min-width:900px){
   #slides{padding-left:max(24px,calc(50vw - 460px));padding-right:max(24px,calc(50vw - 460px))}
   #slImg{max-height:100%}
+}
+
+/* ───────── 2단계: 김동우 비오로 신부님 순례기 읽기 카드 ───────── */
+#storyCard{position:fixed;inset:0;z-index:48;display:flex;align-items:center;justify-content:center;
+  padding:calc(14px + var(--safe-t)) 12px calc(14px + var(--safe-b));
+  background:radial-gradient(120% 90% at 50% 40%,rgba(8,16,28,.72) 0%,rgba(3,7,13,.9) 78%);
+  -webkit-backdrop-filter:blur(9px) saturate(115%);backdrop-filter:blur(9px) saturate(115%);
+  opacity:0;pointer-events:none;transition:opacity .5s ease;color:var(--txt)}
+#storyCard.show{opacity:1;pointer-events:auto}
+.sc-card{width:min(620px,100%);max-height:92vh;max-height:92dvh;display:flex;flex-direction:column;
+  padding:20px 18px 16px;border-radius:24px;border:1px solid rgba(255,209,102,.3);
+  background:linear-gradient(180deg,#16273a 0%,#0a121d 78%);
+  box-shadow:0 30px 90px rgba(0,0,0,.72),0 0 0 1px rgba(255,255,255,.05) inset;
+  transform:translateY(10px) scale(.985);transition:transform .5s cubic-bezier(.2,.85,.25,1)}
+#storyCard.show .sc-card{transform:none}
+.sc-head{flex:0 0 auto;text-align:center;padding-bottom:12px;border-bottom:1px solid rgba(255,209,102,.22)}
+.sc-kicker{margin:0;font-size:10.5px;font-weight:800;letter-spacing:.16em;color:var(--gold)}
+.sc-meta{margin:7px 0 0;font-size:12px;font-weight:700;color:var(--txt-2);letter-spacing:.03em}
+.sc-title{margin:4px 0 0;font-family:"Hahmlet",Georgia,"Nanum Myeongjo",serif;font-size:clamp(20px,6vw,28px);font-weight:800;
+  letter-spacing:-.01em;color:#fdf6e6;line-height:1.25;word-break:keep-all}
+.sc-body{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  padding:14px 4px 8px;scrollbar-width:thin}
+.sc-body p#scText{margin:0;font-family:"Hahmlet",Georgia,"Nanum Myeongjo",serif;font-size:clamp(16.5px,4.4vw,20px);
+  line-height:1.95;color:#eef3f9;word-break:keep-all;letter-spacing:.002em;white-space:pre-line}
+.sc-sign{margin:14px 0 0;text-align:right;font-family:"Hahmlet",Georgia,serif;font-size:13px;font-weight:600;color:var(--gold)}
+.sc-prog{flex:0 0 auto;height:3px;border-radius:2px;background:rgba(255,255,255,.14);margin:4px 2px 0;overflow:hidden}
+.sc-prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ffb02e,#FFD166)}
+.sc-ctrl{flex:0 0 auto;display:flex;gap:6px;margin-top:10px}
+.sc-ctrl button{flex:1 1 0;height:48px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.08);
+  color:#fff;font-size:12.5px;font-weight:800;padding:0 4px;white-space:nowrap}
+.sc-ctrl button:active{transform:scale(.96)}
+.sc-ctrl #scPlayBtn{flex:0 0 82px}
+.sc-ctrl #scPrevPhoto{flex:0 0 92px;color:var(--txt-2)}
+.sc-ctrl #scNext.primary{flex:1.4 1 0;border:0;background:linear-gradient(180deg,#ffe08a,#ffb02e);color:#1a1200;font-size:13px}
+@media (max-height:620px){
+  .sc-card{padding:14px 14px 12px}
+  .sc-ctrl button{height:42px}
+}
+@media (min-width:900px){
+  .sc-card{padding:26px 28px 20px}
 }
 
 /* ───────── 시트 (날짜 · 일정) ───────── */
@@ -212,6 +256,13 @@ button{font-family:inherit;cursor:pointer}
 .list-item .tx b{display:block;font-size:13px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .list-item .tx span{display:block;font-size:11px;color:var(--txt-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
 .list-item .tm{font-size:10.5px;color:var(--txt-2);flex:0 0 auto;font-variant-numeric:tabular-nums}
+.list-day .list-cnt{margin-left:6px;font-size:10.5px;font-weight:700;color:var(--txt-2);letter-spacing:0}
+.list-strip{display:flex;gap:6px;overflow-x:auto;-webkit-overflow-scrolling:touch;padding:2px 2px 9px;margin-bottom:2px}
+.strip-item{position:relative;flex:0 0 auto;width:78px;padding:0;border:1px solid transparent;border-radius:10px;overflow:hidden;
+  background:#16202c;color:#fff;text-align:center}
+.strip-item .th{display:block;width:100%;height:62px;object-fit:cover}
+.strip-item .st{display:block;font-size:10px;font-weight:700;padding:2px 0 4px;color:var(--txt-2);font-variant-numeric:tabular-nums;background:rgba(255,255,255,.05)}
+.strip-item:active{transform:scale(.97)}
 
 /* ───────── 순례기 (김동우 비오로 신부님) ───────── */
 .sheet.journal{max-height:90vh;max-height:90dvh}
@@ -266,6 +317,9 @@ button{font-family:inherit;cursor:pointer}
 .hl span{position:absolute;left:0;right:0;bottom:0;padding:14px 6px 5px;font-size:10.5px;font-weight:800;color:#fff;text-align:left;
   background:linear-gradient(180deg,rgba(0,0,0,0) 0%,rgba(0,0,0,.78) 100%)}
 .end-note{margin:8px 0 0;font-size:10.5px;color:var(--txt-2);text-align:center;letter-spacing:.01em}
+.end-return{margin:12px 0 0;padding:11px 13px;border-radius:13px;background:rgba(255,255,255,.06);border:1px solid var(--line)}
+.end-return b{display:block;font-size:11.5px;color:var(--gold);letter-spacing:.02em}
+.end-return p{margin:5px 0 0;font-family:"Hahmlet",Georgia,"Nanum Myeongjo",serif;font-size:13px;line-height:1.8;color:#eef3f9;word-break:keep-all}
 .end-quote{margin:14px 0 0;padding:12px 14px;border-radius:14px;background:rgba(255,209,102,.08);border:1px solid rgba(255,209,102,.22)}
 .end-quote p{margin:0;font-family:"Hahmlet",Georgia,"Nanum Myeongjo",serif;font-size:13px;line-height:1.8;color:#f1e9d8;word-break:keep-all}
 .end-quote span{display:block;margin-top:8px;text-align:right;font-size:11.5px;color:var(--gold);font-weight:700}

@@ -43,9 +43,14 @@
   var ORBIT_DEG = 20;        // 머무는 동안 천천히 도는 각도
 
   // 시간 구성(1x 기준)
-  var SLIDE_DUR = 2.9;       // 슬라이드 한 장 머무름
+  var SLIDE_DUR = META.slideSec || 2.3;              // 사진 한 장 머무름 (약 2.3초)
+  var STORY_MIN = META.storySecMin || 6;             // 순례기 카드 최소 읽기 시간 (1x)
+  var STORY_MAX = META.storySecMax || 14;            // 최대 (1x)
+  var STORY_CPC = META.storySecPerChar || 24;        // 글자 수 ÷ 24 초 (6~14초로 클램프)
   var ARRIVE_DUR = 0.5;      // 도착 후 카메라가 멈추는 시간 → 그 뒤 슬라이드가 열림
   var PAUSE_DUR = 0.45;      // 같은 날 권역 안의 짧은 정차
+
+  function spotFile(sp) { return (sp && sp.photo) ? sp.photo : ''; }
 
   // ─────────────────────────── 지오메트리 ───────────────────────────
   function havM(lat1, lon1, lat2, lon2) {
@@ -107,23 +112,58 @@
   }
 
   // ─────────────────────────── 하차 그룹 & 타임라인 ───────────────────────────
-  // 하차 그룹 = 같은 날(같은 권역)의 연속 사진들. 하차하면 그 날의 사진들이 큰 슬라이드로 넘어간다.
+  // 하차 그룹 = 같은 날(같은 권역). 하차하면 그 날의 사진(최대 10장) 슬라이드 → 신부님 순례기 글 카드 → 다음 날로 이동.
   var GROUPS = [];
+  var GROUP_BY_KEY = {};
   (function () {
     var i = 0;
     while (i < MAPPED.length) {
       var d = MAPPED[i].day, j = i;
       while (j + 1 < MAPPED.length && MAPPED[j + 1].day === d) j++;
-      var g = { index: GROUPS.length, i0: i, i1: j, spots: [], slidesStep: -1 };
+      var g = { index: GROUPS.length, i0: i, i1: j, key: d, spots: [], slidesStep: -1, storyStep: -1 };
       for (var k = i; k <= j; k++) g.spots.push(k);
       GROUPS.push(g);
+      GROUP_BY_KEY[d] = g;
       i = j + 1;
     }
   })();
   var GROUP_OF_SI = [];
   GROUPS.forEach(function (g) {
     g.spots.forEach(function (si, k) { GROUP_OF_SI[si] = g.index; });
+    var dd = DAY_BY_KEY[g.key] || {};
+    g.day = dd;
+    g.photos = (dd.photos && dd.photos.length) ? dd.photos : g.spots.map(function (si) {
+      var sp = MAPPED[si];
+      return { file: spotFile(sp), time: sp.time, lat: sp.lat, lon: sp.lon, place: sp.place, region: sp.region };
+    });
   });
+
+  function storyDur(g) {
+    var s = (g.day && g.day.story) || '';
+    return Math.max(STORY_MIN, Math.min(STORY_MAX, s.length / STORY_CPC));
+  }
+
+  // 그룹(날짜)의 앵커 스팟 중 좌표가 가장 가까운 인덱스(MAPPED)
+  function nearestSpotInGroup(g, p) {
+    if (!p || p.lat == null) return g.i0;
+    var best = g.i0, bd = Infinity;
+    for (var k = 0; k < g.spots.length; k++) {
+      var sp = MAPPED[g.spots[k]];
+      var d = havM(p.lat, p.lon, sp.lat, sp.lon);
+      if (d < bd) { bd = d; best = g.spots[k]; }
+    }
+    return best;
+  }
+  // 앵커 스팟 클릭 → 그 스팟에서 가장 가까운 그 날의 사진 순번
+  function nearestPhotoIdx(g, sp) {
+    var best = 0, bd = Infinity;
+    for (var k = 0; k < g.photos.length; k++) {
+      var p = g.photos[k];
+      var d = (p.lat != null) ? havM(sp.lat, sp.lon, p.lat, p.lon) : Infinity;
+      if (d < bd) { bd = d; best = k; }
+    }
+    return best;
+  }
 
   function moveDur(L) {
     if (L.m === 'air') return 8.0;
@@ -139,7 +179,8 @@
   }
   GROUPS.forEach(function (g) {
     pushStep({ k: 'arrive', si: g.i0, g: g.index }, ARRIVE_DUR);
-    g.slidesStep = pushStep({ k: 'slides', si: g.i0, g: g.index }, g.spots.length * SLIDE_DUR).idx;
+    g.slidesStep = pushStep({ k: 'slides', si: g.i0, g: g.index }, g.photos.length * SLIDE_DUR).idx;
+    g.storyStep = pushStep({ k: 'story', si: g.i0, g: g.index }, storyDur(g)).idx;
     for (var k = 0; k < g.spots.length - 1; k++) {
       var cur = g.spots[k];
       pushStep({ k: 'move', li: cur }, moveDur(LEGS[cur]));
@@ -189,18 +230,10 @@
   if (qs.get('local') === '1') PHOTO_MODE = 'local';
 
   function pad2(n) { return n < 10 ? '0' + n : '' + n; }
-  function photoSrc(n) {
-    if (PHOTO_MODE === 'local') return localPhotos[n] || null;
-    return 'photos/' + pad2(n) + '.jpg';
-  }
-
-  // 작은 카드(폴라로이드) 모드 토글 — 기본은 큰 시네마틱 슬라이드
-  var compact = false;
-  try { compact = localStorage.getItem('p3d-compact') === '1'; } catch (e0) { }
-  function setCompact(v) {
-    compact = !!v;
-    try { localStorage.setItem('p3d-compact', compact ? '1' : '0'); } catch (e1) { }
-    if (compact) hideSlides(); else hideMoment();
+  function photoSrc(file) {
+    if (!file) return null;
+    if (PHOTO_MODE === 'local' && localPhotos[file]) return localPhotos[file];
+    return 'photos/' + file;
   }
 
   // ─────────────────────────── 유틸 ───────────────────────────
@@ -235,9 +268,13 @@
 
   // 슬라이드쇼 오버레이
   var slidesEl = $('slides'), slDay = $('slDay'), slTitle = $('slTitle'), slStage = $('slStage'), slImg = $('slImg');
-  var slPlace = $('slPlace'), slMeta = $('slMeta'), slText = $('slText'), slStory = $('slStory');
+  var slPlace = $('slPlace'), slMeta = $('slMeta');
   var slDots = $('slDots'), slCount = $('slCount'), slProg = $('slProg');
-  var slPrev = $('slPrev'), slPlayBtn = $('slPlayBtn'), slNext = $('slNext'), slClose = $('slClose'), slMini = $('slMini'), slJr = $('slJr');
+  var slPrev = $('slPrev'), slPlayBtn = $('slPlayBtn'), slNext = $('slNext'), slClose = $('slClose'), slJr = $('slJr');
+
+  // 순례기 읽기 카드 (2단계)
+  var storyEl = $('storyCard'), scMeta = $('scMeta'), scTitle = $('scTitle'), scText = $('scText'), scBody = $('scBody'), scProg = $('scProg');
+  var scPrevPhoto = $('scPrevPhoto'), scPlayBtn = $('scPlayBtn'), scNext = $('scNext');
 
   if (META.totalKm) $('hud-kmtot').textContent = ' / ' + fmtKm(META.totalKm) + ' km';
 
@@ -395,7 +432,7 @@
   }
 
   function momentHTML(sp) {
-    var src = photoSrc(sp.n);
+    var src = photoSrc(spotFile(sp));
     var img = src
       ? '<img src="' + src + '" alt="' + esc(sp.place) + '">'
       : '<span>사진 없음</span>';
@@ -431,19 +468,21 @@
     momentMk.remove();
   }
 
-  // ─────────────────────────── 큰 슬라이드 오버레이 ───────────────────────────
+  // ─────────────────────────── 1단계: 큰 슬라이드 오버레이 (사진 최대 10장) ───────────────────────────
   var slideKey = '';
 
-  function showSlides(g, k, frac) {
-    var n = g.spots.length;
-    var si = g.spots[k];
+  function showSlides(g, k) {
+    var n = g.photos.length;
+    if (k < 0) k = 0; if (k > n - 1) k = n - 1;
+    var p = g.photos[k];
+    var si = nearestSpotInGroup(g, p);
     var sp = MAPPED[si];
     var key = g.index + ':' + k;
     if (slideKey !== key) {
       slideKey = key;
-      var src = photoSrc(sp.n);
+      var src = photoSrc(p.file);
       if (src) {
-        slImg.src = src; slImg.alt = sp.place; slImg.style.display = '';
+        slImg.src = src; slImg.alt = p.place || sp.place; slImg.style.display = '';
         slStage.classList.remove('empty');
       } else {
         slImg.removeAttribute('src'); slImg.style.display = 'none';
@@ -454,14 +493,11 @@
       void slImg.offsetWidth;
       slImg.style.animation = '';
 
-      var day = DAY_BY_KEY[sp.day] || {};
+      var day = g.day || {};
       slDay.textContent = 'DAY ' + sp.dayIndex + ' / ' + META.daysCount + ' · ' + sp.monthday + ' ' + sp.wd;
       slTitle.textContent = day.title || sp.city;
-      slPlace.textContent = sp.place;
-      slMeta.textContent = sp.monthday + ' ' + sp.wd + ' · ' + sp.time + ' · ' + sp.region;
-      slText.textContent = sp.cap;
-      slStory.textContent = day.story || '';
-      slJr.setAttribute('data-day', sp.day);
+      slPlace.textContent = p.place || sp.place;
+      slMeta.textContent = sp.monthday + ' ' + sp.wd + ' · ' + (p.time || '') + (p.region ? ' · ' + p.region : '');
 
       var dh = '';
       for (var i = 0; i < n; i++) dh += '<span class="sl-dot' + (i === k ? ' on' : '') + '"></span>';
@@ -471,9 +507,6 @@
       setPins(si, si);
       updateHudSpot(sp, KM_TO[g.i0]);
     }
-    var within = frac * n - k;
-    if (within < 0) within = 0; if (within > 1) within = 1;
-    slProg.style.width = (within * 100).toFixed(1) + '%';
     if (!slidesEl.classList.contains('show')) {
       slidesEl.classList.add('show');
       slidesEl.setAttribute('aria-hidden', 'false');
@@ -486,6 +519,36 @@
     slideKey = '';
     slidesEl.classList.remove('show');
     slidesEl.setAttribute('aria-hidden', 'true');
+  }
+
+  // ─────────────────────────── 2단계: 신부님 순례기 읽기 카드 ───────────────────────────
+  var storyKey = '';
+
+  function showStory(g, frac) {
+    var day = g.day || {};
+    var sp = MAPPED[g.i0];
+    var key = 's' + g.index;
+    if (storyKey !== key) {
+      storyKey = key;
+      scMeta.textContent = 'DAY ' + sp.dayIndex + ' / ' + META.daysCount + ' · ' + sp.monthday + ' ' + sp.wd;
+      scTitle.textContent = day.placeTitle || day.title || sp.city;
+      scText.textContent = day.story || '';
+      if (scBody) scBody.scrollTop = 0;
+      if (!storyEl.classList.contains('show')) {
+        storyEl.classList.add('show');
+        storyEl.setAttribute('aria-hidden', 'false');
+      }
+      updatePlayBtn();
+    }
+    var w = Math.max(0, Math.min(1, frac)) * 100;
+    if (scProg) scProg.style.width = w.toFixed(1) + '%';
+  }
+
+  function hideStory() {
+    if (storyKey === '' && !storyEl.classList.contains('show')) return;
+    storyKey = '';
+    storyEl.classList.remove('show');
+    storyEl.setAttribute('aria-hidden', 'true');
   }
 
   // ─────────────────────────── 경로 소스 ───────────────────────────
@@ -589,7 +652,7 @@
     curStep = idx;
     if (step.k === 'move') {
       var li = step.li;
-      hideMoment(); hideSlides();
+      hideMoment(); hideSlides(); hideStory();
       setPins(li, -1);
       updateDone(li);
       setGuideFrom(li);
@@ -608,7 +671,10 @@
       updateLive(null, null);
       dotEl.style.display = 'none';
       planeEl.style.display = 'none';
-      if (step.k !== 'slides') { hideMoment(); hideSlides(); }
+      hideMoment();
+      if (step.k === 'slides') hideStory();
+      else if (step.k === 'story') hideSlides();
+      else { hideSlides(); hideStory(); }
     }
   }
 
@@ -643,31 +709,34 @@
       updateLive(partialCoords(L, dist), L.m);
       lastKm = KM_TO[step.li] + L.km * p;
       updateHudMove(step, p, lastKm);
-    } else if (step.k === 'slides') {
+    } else if (step.k === 'slides' || step.k === 'story') {
       var g = GROUPS[step.g];
-      var n = g.spots.length;
-      var k = Math.min(n - 1, Math.floor(frac * n));
-      if (compact) {
-        hideSlides();
-        showMoment(g.spots[k]);
-        var spc0 = MAPPED[g.spots[k]];
-        setPins(g.spots[k], g.spots[k]);
-        updateHudSpot(spc0, KM_TO[g.i0]);
-      } else {
-        hideMoment();
-        showSlides(g, k, frac);
-      }
       var sp0 = MAPPED[g.i0];
+      if (step.k === 'slides') {
+        var n = g.photos.length;
+        var k = Math.min(n - 1, Math.floor(frac * n));
+        hideMoment();
+        hideStory();
+        showSlides(g, k);
+        var within = frac * n - k;
+        if (within < 0) within = 0; if (within > 1) within = 1;
+        slProg.style.width = (within * 100).toFixed(1) + '%';
+      } else {
+        hideSlides();
+        if (t >= TOTAL - 0.01 && g.index === GROUPS.length - 1) hideStory();
+        else showStory(g, frac);
+      }
       var tz3 = DWELL_ZOOM[g.i0] + zAdj() * 0.7 + 0.35 * frac;
       var tp3 = 46 - 6 * frac;
       var tb3 = orbit0[g.i0] + ORBIT_DEG * frac;
-      // 큰 슬라이드가 지도를 덮고 있는 동안은 카메라 갱신을 줄여 배터리·발열을 아낀다
+      // 오버레이가 지도를 덮고 있는 동안은 카메라 갱신을 줄여 배터리·발열을 아낀다
       slidesCamAcc += dt;
-      if (compact || snap || slidesCamAcc >= 0.25) {
+      if (snap || slidesCamAcc >= 0.25) {
         slidesCamAcc = 0;
         applyCamera([sp0.lon, sp0.lat], tz3, tp3, tb3, padTarget('dwell'), snap, dt);
       }
       lastKm = KM_TO[g.i0];
+      if (step.k === 'story') updateHudSpot(sp0, lastKm);
     } else {   // arrive · pause
       var sp = MAPPED[step.si];
       var tz4 = DWELL_ZOOM[step.si] + zAdj() * 0.7 + 0.3 * frac;
@@ -727,10 +796,11 @@
     forceSnap = true;
   }
 
-  function gotoSlide(g, k) {
+  function gotoPhoto(g, k) {
     if (!g) return;
+    var n = g.photos.length;
     if (k < 0) k = 0;
-    if (k > g.spots.length - 1) k = g.spots.length - 1;
+    if (k > n - 1) k = n - 1;
     hideEnding();
     if (mode === 'overview') { mode = 'timeline'; btnOverview.classList.remove('on'); }
     if (mode === 'intro') return;
@@ -738,55 +808,89 @@
     seek(STEPS_START[g.slidesStep] + (k + 0.02) * SLIDE_DUR);
   }
 
+  function gotoStory(g) {
+    if (!g) return;
+    hideEnding();
+    if (mode === 'overview') { mode = 'timeline'; btnOverview.classList.remove('on'); }
+    if (mode === 'intro') return;
+    closeSheets();
+    seek(STEPS_START[g.storyStep] + 0.01);
+  }
+
+  // 신부님 글 카드가 끝나면 → 3단계: 3D 지도에서 다음 장소로 이동
+  function gotoAfterStory(g) {
+    if (!g) return;
+    if (g.index === GROUPS.length - 1) {
+      playing = false; updatePlayBtn();
+      seek(TOTAL);
+      hideSlides(); hideStory();
+      buildEnding();
+      showEnding();
+      return;
+    }
+    seek(STEPS_START[g.storyStep] + STEPS[g.storyStep].dur + 0.01);
+  }
+
   function goSpot(si) {
     si = Math.max(0, Math.min(MAPPED.length - 1, si));
     var g = GROUPS[GROUP_OF_SI[si]];
-    gotoSlide(g, g.spots.indexOf(si));
+    gotoPhoto(g, nearestPhotoIdx(g, MAPPED[si]));
   }
 
-  function curSlidesInfo() {
+  function curOverlayInfo() {
     var idx = stepAt(t), step = STEPS[idx];
-    if (step.k !== 'slides') return null;
-    var g = GROUPS[step.g], n = g.spots.length;
+    if (step.k !== 'slides' && step.k !== 'story') return null;
+    var g = GROUPS[step.g], n = g.photos.length;
     var frac = (t - STEPS_START[idx]) / step.dur;
     var k = Math.min(n - 1, Math.floor(frac * n));
-    return { idx: idx, step: step, g: g, k: k, n: n };
+    return { idx: idx, step: step, g: g, k: k, n: n, kind: step.k };
   }
 
   function nextSlide() {
-    var info = curSlidesInfo();
-    if (info) { if (info.k < info.n - 1) gotoSlide(info.g, info.k + 1); else skipSlides(); return; }
+    var info = curOverlayInfo();
+    if (info) {
+      if (info.kind === 'slides') {
+        if (info.k < info.n - 1) gotoPhoto(info.g, info.k + 1);
+        else gotoStory(info.g);
+      } else gotoAfterStory(info.g);
+      return;
+    }
     var si = stepAt(t), step = STEPS[si];
     if (step.k === 'move') {
       var destSi = Math.min(MAPPED.length - 1, step.li + 1);
       var gd = GROUPS[GROUP_OF_SI[destSi]];
-      if (gd.spots[0] === destSi) gotoSlide(gd, 0);
-      else gotoSlide(GROUPS[Math.min(GROUPS.length - 1, gd.index + 1)], 0);
+      if (gd.spots[0] === destSi) gotoPhoto(gd, 0);
+      else gotoPhoto(GROUPS[Math.min(GROUPS.length - 1, gd.index + 1)], 0);
       return;
     }
-    if (step.k === 'arrive') { gotoSlide(GROUPS[step.g], 0); return; }
-    gotoSlide(GROUPS[Math.min(GROUPS.length - 1, step.g + 1)], 0);
+    if (step.k === 'arrive') { gotoPhoto(GROUPS[step.g], 0); return; }
+    gotoPhoto(GROUPS[Math.min(GROUPS.length - 1, step.g + 1)], 0);
   }
 
   function prevSlide() {
-    var info = curSlidesInfo();
+    var info = curOverlayInfo();
     if (info) {
-      if (info.k > 0) { gotoSlide(info.g, info.k - 1); return; }
-      if (info.g.index > 0) { var pg = GROUPS[info.g.index - 1]; gotoSlide(pg, pg.spots.length - 1); return; }
+      if (info.kind === 'slides') {
+        if (info.k > 0) { gotoPhoto(info.g, info.k - 1); return; }
+      } else {
+        gotoPhoto(info.g, info.n - 1); return;   // 이전 사진 → 그 날 마지막 사진으로
+      }
+      if (info.g.index > 0) { var pg = GROUPS[info.g.index - 1]; gotoPhoto(pg, pg.photos.length - 1); return; }
       seek(0); return;
     }
     var si = stepAt(t), step = STEPS[si];
     var gi;
     if (step.k === 'move') gi = GROUP_OF_SI[Math.min(MAPPED.length - 1, step.li)];
     else gi = step.g;
-    if (gi > 0) { var g = GROUPS[gi - 1]; gotoSlide(g, g.spots.length - 1); }
-    else gotoSlide(GROUPS[0], 0);
+    if (gi > 0) { var g = GROUPS[gi - 1]; gotoPhoto(g, g.photos.length - 1); }
+    else gotoPhoto(GROUPS[0], 0);
   }
 
+  // 🗺 지도로 — 그 날의 사진·글을 건너뛰고 지도(다음 장소 이동)로
   function skipSlides() {
-    var idx = stepAt(t), step = STEPS[idx];
-    if (step.k !== 'slides') { hideSlides(); return; }
-    seek(STEPS_START[idx] + step.dur + 0.01);
+    var info = curOverlayInfo();
+    if (!info) { hideSlides(); hideStory(); return; }
+    gotoAfterStory(info.g);
   }
 
   function updatePlayBtn() {
@@ -794,6 +898,7 @@
     btnPlay.textContent = on ? '⏸' : '▶';
     btnPlay.setAttribute('aria-label', on ? '일시정지' : '재생');
     if (slPlayBtn) slPlayBtn.textContent = on ? '⏸' : '▶';
+    if (scPlayBtn) scPlayBtn.textContent = on ? '⏸ 계속' : '▶ 계속';
   }
 
   function togglePlay() {
@@ -823,6 +928,7 @@
     mode = 'overview';
     hideMoment();
     hideSlides();
+    hideStory();
     dotEl.style.display = 'none';
     planeEl.style.display = 'none';
     btnOverview.classList.add('on');
@@ -833,7 +939,7 @@
     setText(elDay, '전체 보기');
     setText(elDate, '4.18 – 5.01');
     setText(elCity, '유럽 성지순례 2026');
-    setText(elPlace, '총 ' + fmtKm(META.totalKm) + ' km · 4개국 · 30장의 사진');
+    setText(elPlace, '총 ' + fmtKm(META.totalKm) + ' km · 4개국 · ' + (META.photoCount || 0) + '장의 사진');
     setText(elKm, fmtKm(lastKm));
   }
 
@@ -841,23 +947,29 @@
   function buildEnding() {
     var hl = (META.highlights || []).map(function (n) {
       var sp = SPOT_N[n];
-      var src = photoSrc(n);
+      if (!sp) return '';
+      var src = photoSrc(spotFile(sp));
       return '<button type="button" class="hl" data-n="' + n + '">' +
         (src ? '<img src="' + src + '" alt="" loading="lazy">' : '') +
-        '<span>' + esc(sp ? sp.city : '') + '</span></button>';
+        '<span>' + esc(sp.city) + '</span></button>';
     }).join('');
+    var returnDay = JOURNAL.filter(function (j) { return j.key === '0502'; })[0];
+    var photoCount = META.photoCount || 0;
     endingEl.querySelector('.end-card').innerHTML =
       '<p class="end-kicker">여정 완료 · 5.2 귀국</p>' +
       '<h2>유럽 성지순례 2026</h2>' +
-      '<p class="end-sub">4.18 – 5.01 · 14일 · 4개국 · 사진 30장</p>' +
+      '<p class="end-sub">4.18 – 5.01 · 14일 · 4개국 · 사진 ' + photoCount + '장</p>' +
       '<div class="end-stats">' +
         '<div><b>' + fmtKm(META.totalKm) + '</b><span>총 거리 km</span></div>' +
         '<div><b>' + fmtKm(META.roadKm) + '</b><span>도로 km</span></div>' +
         '<div><b>' + fmtKm(META.airKm) + '</b><span>항공 km</span></div>' +
-        '<div><b>30</b><span>사진</span></div>' +
+        '<div><b>' + photoCount + '</b><span>사진</span></div>' +
       '</div>' +
       '<p class="end-note">' + esc(META.airNote || '') + '</p>' +
       '<p class="end-countries">이탈리아 · 프랑스 · 스페인 · 포르투갈</p>' +
+      (returnDay
+        ? '<div class="end-return"><b>' + returnDay.label + ' ' + returnDay.wd + ' · ' + esc(returnDay.title) + '</b><p>' + esc(returnDay.text) + '</p></div>'
+        : '') +
       '<div class="end-high">' + hl + '</div>' +
       '<div class="end-quote"><p>“어디에 하느님이 계시는지, 찾을 필요가 없습니다. 우리 마음 속 아프고 어둡고 병든 자리에 하느님께서 위로하고 치유해주시고자 먼저 와 계실 것입니다.”</p>' +
       '<span>— ' + esc(META.journalSign) + '</span></div>' +
@@ -865,14 +977,14 @@
       '<button type="button" class="end-jr-btn" id="btnEndJournal">📖 순례기 전체 읽기</button>';
   }
 
-  function showEnding() { hideSlides(); endingEl.classList.add('show'); endingEl.setAttribute('aria-hidden', 'false'); }
+  function showEnding() { hideSlides(); hideStory(); endingEl.classList.add('show'); endingEl.setAttribute('aria-hidden', 'false'); }
   function hideEnding() { endingEl.classList.remove('show'); endingEl.setAttribute('aria-hidden', 'true'); }
 
   // ─────────────────────────── 라이트박스 ───────────────────────────
   function openLightbox(n) {
     var sp = SPOT_N[n];
     if (!sp) return;
-    var src = photoSrc(n);
+    var src = photoSrc(spotFile(sp));
     lbImg.setAttribute('data-n', String(n));
     if (src) { lbImg.src = src; lbImg.style.display = ''; }
     else { lbImg.removeAttribute('src'); lbImg.style.display = 'none'; }
@@ -916,11 +1028,13 @@
   function buildDaysSheet() {
     var html = '';
     DAYS.forEach(function (d) {
+      var pc = (d.photos && d.photos.length) ? d.photos.length : 0;
+      if (!GROUP_BY_KEY[d.key]) pc = 0;
       html += '<div class="day-card">' +
         '<button type="button" class="day-item" data-day="' + d.key + '">' +
         '<span class="dd">' + d.label + ' ' + d.wd + '</span>' +
         '<span class="dt">' + esc(d.title) + '</span>' +
-        '<span class="dn">' + d.spots.length + '장</span></button>' +
+        '<span class="dn">' + (GROUP_BY_KEY[d.key] ? pc + '장' : '순례기') + '</span></button>' +
         '<p class="day-story" data-jr="' + d.key + '">' + esc(d.story || '') + '</p></div>';
     });
     daysBody.innerHTML = html;
@@ -929,16 +1043,21 @@
   function buildListSheet() {
     var html = '<button type="button" class="jr-link" data-jr="">📖 김동우 비오로 신부님 순례기 전체 읽기</button>';
     DAYS.forEach(function (d) {
-      html += '<div class="list-day">' + d.label + ' ' + d.wd + ' · ' + esc(d.title) + '</div>';
+      var g = GROUP_BY_KEY[d.key];
+      var photos = (g && g.photos) ? g.photos : [];
+      html += '<div class="list-day">' + d.label + ' ' + d.wd + ' · ' + esc(d.title) +
+        (photos.length ? '<span class="list-cnt">' + photos.length + '장</span>' : '') + '</div>';
       html += '<p class="day-story" data-jr="' + d.key + '">' + esc(d.story || '') + '</p>';
-      d.spots.forEach(function (n) {
-        var sp = SPOT_N[n];
-        var src = photoSrc(n);
-        html += '<button type="button" class="list-item" data-n="' + n + '">' +
-          (src ? '<img class="th" src="' + src + '" alt="" loading="lazy">' : '<span class="th"></span>') +
-          '<span class="tx"><b>' + esc(sp.place) + '</b><span>' + esc(sp.cap) + '</span></span>' +
-          '<span class="tm">' + sp.monthday + ' ' + sp.time + '</span></button>';
-      });
+      if (photos.length) {
+        html += '<div class="list-strip">';
+        photos.forEach(function (p, k) {
+          html += '<button type="button" class="strip-item" data-day="' + d.key + '" data-k="' + k + '" aria-label="' +
+            esc((p.place || '') + ' ' + (p.time || '')) + '">' +
+            '<img class="th" src="' + photoSrc(p.file) + '" alt="" loading="lazy">' +
+            '<span class="st">' + (k + 1) + ' · ' + esc(p.time || '') + '</span></button>';
+        });
+        html += '</div>';
+      }
     });
     listBody.innerHTML = html;
   }
@@ -971,9 +1090,9 @@
     if (!img || img.__err) return;
     img.__err = true;
     errCount++;
-    if (PHOTO_MODE === 'bundle') {
+    if (PHOTO_MODE === 'bundle' && errCount >= 4) {
       PHOTO_MODE = 'local';
-      showPhotoBar('사진을 불러오지 못했어요. 기기에서 사진(01.jpg ~ 30.jpg)을 골라 주세요.');
+      showPhotoBar('사진을 불러오지 못했어요. 기기에서 사진(day01_01.jpg ~ day14_10.jpg)을 골라 주세요.');
       refreshPhotos();
     }
   }
@@ -982,26 +1101,29 @@
     if (tgt && tgt.tagName === 'IMG') onImgError(tgt);
   }, true);
 
+  var PHOTO_FILES = {};
+  DAYS.forEach(function (d) { (d.photos || []).forEach(function (p) { PHOTO_FILES[p.file] = 1; }); });
+
   function handlePicked(files) {
     var arr = Array.prototype.slice.call(files || []);
     var imgs = arr.filter(function (f) { return /^image\//i.test(f.type) || /\.(jpe?g|png|webp|gif|heic)$/i.test(f.name); });
     if (!imgs.length) return;
-    var mapN = {}, used = {};
+    var matched = 0;
     imgs.forEach(function (f) {
-      var m = /(\d{1,3})/.exec(f.name);
-      if (m) {
-        var n = parseInt(m[1], 10);
-        if (n >= 1 && n <= 30 && !mapN[n]) { mapN[n] = f; used[f.name + f.size] = true; }
+      var base = f.name.replace(/\.[^.]+$/, '');
+      var key = null;
+      if (PHOTO_FILES[f.name]) key = f.name;
+      else if (PHOTO_FILES[base + '.jpg']) key = base + '.jpg';
+      else {
+        var m = /day[_\- ]?(\d{1,2})[_\- ](\d{1,2})/i.exec(base);
+        if (m) {
+          var k2 = 'day' + pad2(parseInt(m[1], 10)) + '_' + pad2(parseInt(m[2], 10)) + '.jpg';
+          if (PHOTO_FILES[k2]) key = k2;
+        }
       }
+      if (key) { localPhotos[key] = URL.createObjectURL(f); matched++; }
     });
-    var missing = [];
-    for (var i = 1; i <= 30; i++) if (!mapN[i]) missing.push(i);
-    if (missing.length && imgs.length >= missing.length) {
-      var rest = imgs.filter(function (f) { return !used[f.name + f.size]; });
-      rest.sort(function (a, b) { return a.name.localeCompare(b.name, undefined, { numeric: true }); });
-      for (var j = 0; j < missing.length && j < rest.length; j++) mapN[missing[j]] = rest[j];
-    }
-    Object.keys(mapN).forEach(function (k) { localPhotos[k] = URL.createObjectURL(mapN[k]); });
+    if (!matched) return;
     PHOTO_MODE = 'local';
     hidePhotoBar();
     refreshPhotos();
@@ -1012,13 +1134,14 @@
     buildListSheet();
     buildEnding();
     if (momentSi >= 0) { var si = momentSi; momentSi = -1; showMoment(si); }
-    if (slideKey) {
-      var info = curSlidesInfo();
-      if (info) { slideKey = ''; showSlides(info.g, info.k, (t - STEPS_START[info.idx]) / info.step.dur); }
-    }
+    slideKey = ''; storyKey = '';
     if (lightboxEl.classList.contains('show')) {
       var nAttr = lbImg.getAttribute('data-n');
-      if (nAttr) { var src = photoSrc(parseInt(nAttr, 10)); if (src) { lbImg.src = src; lbImg.style.display = ''; } }
+      if (nAttr) {
+        var sp = SPOT_N[parseInt(nAttr, 10)];
+        var src = sp ? photoSrc(spotFile(sp)) : null;
+        if (src) { lbImg.src = src; lbImg.style.display = ''; }
+      }
     }
   }
 
@@ -1075,30 +1198,43 @@
   slNext.addEventListener('click', function (e) { e.stopPropagation(); nextSlide(); });
   slPlayBtn.addEventListener('click', function (e) { e.stopPropagation(); togglePlay(); });
   slClose.addEventListener('click', function (e) { e.stopPropagation(); skipSlides(); });
-  slMini.addEventListener('click', function (e) { e.stopPropagation(); setCompact(true); });
-  slJr.addEventListener('click', function (e) { e.stopPropagation(); openJournal(slJr.getAttribute('data-day')); });
+  slJr.addEventListener('click', function (e) {
+    e.stopPropagation();
+    var info = curOverlayInfo();
+    if (info) gotoStory(info.g);
+  });
+
+  // 순례기 읽기 카드 조작
+  scPrevPhoto.addEventListener('click', function (e) {
+    e.stopPropagation();
+    var info = curOverlayInfo();
+    if (info) gotoPhoto(info.g, info.n - 1);
+  });
+  scPlayBtn.addEventListener('click', function (e) { e.stopPropagation(); togglePlay(); });
+  scNext.addEventListener('click', function (e) {
+    e.stopPropagation();
+    var info = curOverlayInfo();
+    if (info) gotoAfterStory(info.g);
+  });
 
   daysBody.addEventListener('click', function (e) {
     var jr = e.target.closest ? e.target.closest('[data-jr]') : null;
     if (jr) { openJournal(jr.getAttribute('data-jr')); return; }
     var b = e.target.closest ? e.target.closest('.day-item') : null;
     if (!b) return;
-    var d = DAY_BY_KEY[b.getAttribute('data-day')];
-    if (!d) return;
-    var n = d.spots.filter(function (x) { return SPOT_N[x].onMap; })[0];
-    if (n == null) return;
-    goSpot(SI_BY_N[n]);
+    var g = GROUP_BY_KEY[b.getAttribute('data-day')];
+    if (!g) { openJournal(b.getAttribute('data-day')); return; }
+    gotoPhoto(g, 0);
   });
 
   listBody.addEventListener('click', function (e) {
     var jr = e.target.closest ? e.target.closest('[data-jr]') : null;
     if (jr) { openJournal(jr.getAttribute('data-jr') || null); return; }
-    var b = e.target.closest ? e.target.closest('.list-item') : null;
+    var b = e.target.closest ? e.target.closest('.strip-item') : null;
     if (!b) return;
-    var n = parseInt(b.getAttribute('data-n'), 10);
-    var sp = SPOT_N[n];
-    if (!sp) return;
-    if (sp.onMap) goSpot(SI_BY_N[n]); else { closeSheets(); openLightbox(n); }
+    var g = GROUP_BY_KEY[b.getAttribute('data-day')];
+    if (!g) return;
+    gotoPhoto(g, parseInt(b.getAttribute('data-k'), 10) || 0);
   });
 
   endingEl.addEventListener('click', function (e) {
@@ -1113,14 +1249,15 @@
   lbClose.addEventListener('click', closeLightbox);
   lightboxEl.addEventListener('click', function (e) { if (e.target === lightboxEl) closeLightbox(); });
   document.addEventListener('keydown', function (e) {
+    var overlayOn = slidesEl.classList.contains('show') || storyEl.classList.contains('show');
     if (e.key === 'Escape') {
       if (lightboxEl.classList.contains('show')) { closeLightbox(); return; }
-      if (slidesEl.classList.contains('show')) { skipSlides(); return; }
+      if (overlayOn) { skipSlides(); return; }
       closeSheets();
     }
     if (e.key === ' ' && mode === 'timeline' && document.activeElement && document.activeElement.tagName !== 'INPUT') { e.preventDefault(); togglePlay(); }
-    if (e.key === 'ArrowRight' && slidesEl.classList.contains('show')) nextSlide();
-    if (e.key === 'ArrowLeft' && slidesEl.classList.contains('show')) prevSlide();
+    if (e.key === 'ArrowRight' && overlayOn) nextSlide();
+    if (e.key === 'ArrowLeft' && overlayOn) prevSlide();
   });
 
   // 사진 로컬 선택
@@ -1234,7 +1371,7 @@
     buildEnding();
 
     if (PHOTO_MODE === 'local' && !Object.keys(localPhotos).length) {
-      showPhotoBar('기기에서 순례 사진(01.jpg ~ 30.jpg)을 골라 주세요.');
+      showPhotoBar('기기에서 순례 사진(day01_01.jpg ~ day14_10.jpg)을 골라 주세요.');
     }
 
     setPins(-1, -1);
@@ -1253,11 +1390,17 @@
   // 디버그/검증용 훅
   window.__p3d = {
     state: function () {
+      var idx = stepAt(t), stp = STEPS[idx] || {};
+      var gcur = (stp.g != null) ? GROUPS[stp.g] : null;
       var st = { mode: mode, playing: playing, t: Math.round(t * 100) / 100, total: Math.round(TOTAL * 100) / 100,
-        step: curStep, km: Math.round(lastKm * 10) / 10, zoom: +map.getZoom().toFixed(2), pitch: +map.getPitch().toFixed(1),
+        step: curStep, stepIdx: idx, stepKind: stp.k || '',
+        dayKey: gcur ? gcur.key : '', dayTitle: (gcur && gcur.day) ? (gcur.day.placeTitle || gcur.day.title) : '',
+        photosInDay: gcur ? gcur.photos.length : 0,
+        km: Math.round(lastKm * 10) / 10, zoom: +map.getZoom().toFixed(2), pitch: +map.getPitch().toFixed(1),
         bearing: Math.round(map.getBearing()), center: map.getCenter().toArray().map(function (v) { return +v.toFixed(4); }),
-        loaded: map.loaded(), photoMode: PHOTO_MODE, compact: compact,
-        slides: slidesEl.classList.contains('show'), slideKey: slideKey,
+        loaded: map.loaded(), photoMode: PHOTO_MODE,
+        slides: slidesEl.classList.contains('show'), slideKey: slideKey, slideCount: slCount.textContent,
+        story: storyEl.classList.contains('show'), storyKey: storyKey, storyTitle: scTitle.textContent,
         errors: ERRORS.slice(-6) };
       try { st.terrain = !!map.getTerrain(); } catch (e) { st.terrain = null; }
       try { st.terrainExag = map.getTerrain() ? map.getTerrain().exaggeration : null; } catch (e2) { }
@@ -1266,7 +1409,9 @@
     seek: seek, spot: function (si) { goSpot(si); }, speed: setSpeed,
     play: function () { if (!playing) togglePlay(); }, pause: function () { if (playing) togglePlay(); },
     overview: showOverview, journal: openJournal, lightbox: openLightbox,
-    compact: setCompact, next: nextSlide, prev: prevSlide, skip: skipSlides,
+    next: nextSlide, prev: prevSlide, skip: skipSlides,
+    photo: gotoPhoto, story: gotoStory, afterStory: gotoAfterStory,
+    info: curOverlayInfo, groupOf: function (k) { return GROUP_BY_KEY[k]; },
     groups: GROUPS, steps: STEPS, starts: STEPS_START, map: map, data: D
   };
 })();
