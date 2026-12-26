@@ -65,6 +65,17 @@ button{font-family:inherit;cursor:pointer}
   border-color:rgba(255,209,102,.75);box-shadow:0 0 0 1px rgba(255,209,102,.25),0 6px 22px rgba(255,170,40,.38)}
 #btnBgm.on .i{filter:drop-shadow(0 0 5px rgba(255,209,102,.65))}
 #btnBgm:not(.on){color:var(--txt-2)}
+/* 성가는 켜져 있는데 아직 소리가 안 나는 상태(자동재생 차단·로딩) — 깜빡이지 않는 은은한 테두리만 */
+#btnBgm.wait{border-color:rgba(255,209,102,.38);border-style:dashed}
+#btnBgm.err{border-color:rgba(255,120,120,.7)}
+/* 1줄 안내 토스트 ("🔊 화면을 한 번 누르면 성가가 흘러요") */
+#bgmHint{position:fixed;z-index:60;left:50%;bottom:calc(148px + var(--safe-b));transform:translate(-50%,8px);
+  max-width:calc(100vw - 28px);padding:8px 14px;border-radius:999px;background:rgba(9,15,25,.84);
+  border:1px solid rgba(255,209,102,.4);color:#ffe6a8;font-size:12px;font-weight:700;letter-spacing:.01em;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 8px 24px rgba(0,0,0,.45);
+  -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);opacity:0;pointer-events:none;
+  transition:opacity .3s ease, transform .3s ease}
+#bgmHint.show{opacity:1;transform:translate(-50%,0)}
 
 /* ───────── 하단 재생 바 ───────── */
 #controls{position:fixed;z-index:20;left:0;right:0;bottom:0;padding:6px 10px calc(10px + var(--safe-b));

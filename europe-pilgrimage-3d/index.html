@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@300;400;600;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css">
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=20261226b">
 </head>
 <body>
 
@@ -154,10 +154,12 @@
 <input type="file" id="dirPick" hidden>
 <input type="file" id="filePick" accept="image/*" multiple hidden>
 
-<audio id="bgm" src="audio/gregorian_chant.mp3" loop preload="metadata"></audio>
+<audio id="bgm" loop preload="auto" playsinline>
+  <source src="audio/gregorian_chant.mp3?v=20261226b" type="audio/mpeg">
+</audio>
 
-<script src="data.js"></script>
+<script src="data.js?v=20261226b"></script>
 <script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js"></script>
-<script src="app.js"></script>
+<script src="app.js?v=20261226b"></script>
 </body>
 </html>

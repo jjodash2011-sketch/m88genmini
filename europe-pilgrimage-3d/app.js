@@ -924,6 +924,7 @@
     playing = !playing;
     lastTs = 0;
     updatePlayBtn();
+    if (playing) bgmPlay(); else bgmStop();   // 클릭·키 핸들러 안에서 곧바로(동기적으로) — rAF 루프를 기다리지 않는다
   }
 
   function setSpeed(s) {
@@ -1157,68 +1158,152 @@
   }
 
   // ─────────────────────────── 배경음악: 그레고리오 성가 ───────────────────────────
+  // 모바일 Chrome/Safari·TV 브라우저는 "사용자 제스처 안에서" 부른 play()만 허용한다.
+  // 그래서 재생을 시작하는 모든 클릭·키 핸들러가 rAF 루프를 거치지 않고 bgmPlay()를 곧바로(동기적으로) 부른다.
   var bgmEl = $('bgm'), btnBgm = $('btnBgm');
-  var BGM_KEY = 'p3d_bgm_on', BGM_VOL = 0.5;
+  var BGM_KEY = 'p3d_bgm_on', BGM_VOL = 0.8, BGM_START_VOL = 0.25, BGM_RAMP_MS = 800, BGM_STOP_MS = 350;
   var bgmOn = true;
   try { bgmOn = localStorage.getItem(BGM_KEY) !== '0'; } catch (e) { }
-  var bgmFadeTimer = null, bgmLastPlaying = false, bgmBlocked = false;
+  var bgmFadeTimer = null, bgmFadeDir = 0, bgmLastPlaying = false, bgmBlocked = false;
+  var bgmHintEl = null, bgmHintTimer = null, bgmHintAt = 0;
 
   function bgmSave() { try { localStorage.setItem(BGM_KEY, bgmOn ? '1' : '0'); } catch (e) { } }
+  function bgmSetVol(v) { try { bgmEl.volume = Math.max(0, Math.min(1, v)); } catch (e) { } }
+  function bgmSounding() { return !!(bgmEl && !bgmEl.paused && !bgmEl.ended && !bgmEl.muted); }
+
+  // 1줄 토스트 (예: 차단됐을 때 "🔊 화면을 한 번 누르면 성가가 흘러요")
+  function bgmHint(text, force) {
+    var now = Date.now();
+    if (!force && now - bgmHintAt < 4000) return;
+    bgmHintAt = now;
+    if (!bgmHintEl) {
+      bgmHintEl = document.createElement('div');
+      bgmHintEl.id = 'bgmHint';
+      bgmHintEl.setAttribute('role', 'status');
+      bgmHintEl.setAttribute('aria-live', 'polite');
+      document.body.appendChild(bgmHintEl);
+    }
+    bgmHintEl.textContent = text;
+    bgmHintEl.classList.add('show');
+    if (bgmHintTimer) clearTimeout(bgmHintTimer);
+    bgmHintTimer = setTimeout(function () { bgmHintEl.classList.remove('show'); bgmHintTimer = null; }, 3600);
+  }
+
+  // 버튼 표시는 '의도(bgmOn)'가 아니라 실제 audio 상태(paused·error)에 맞춘다.
+  // 소리가 정말 나고 있을 때만 골드 하이라이트(on) — 차단·정지 중에는 절대 켜진 것처럼 보이지 않는다.
   function bgmUpdateBtn() {
     if (!btnBgm) return;
-    btnBgm.classList.toggle('on', bgmOn);
-    btnBgm.setAttribute('aria-pressed', bgmOn ? 'true' : 'false');
-    btnBgm.setAttribute('aria-label', bgmOn ? '그레고리오 성가 끄기' : '그레고리오 성가 켜기');
+    var sounding = bgmOn && bgmSounding();
+    var err = !!(bgmEl && bgmEl.error);
+    btnBgm.classList.toggle('on', sounding);
+    btnBgm.classList.toggle('wait', bgmOn && !sounding && !err);
+    btnBgm.classList.toggle('err', bgmOn && err);
+    btnBgm.setAttribute('aria-pressed', sounding ? 'true' : 'false');
+    btnBgm.setAttribute('aria-label', sounding ? '그레고리오 성가 끄기' : (bgmOn ? '그레고리오 성가 다시 재생' : '그레고리오 성가 켜기'));
     var i = btnBgm.querySelector('.i'), l = btnBgm.querySelector('.l');
-    if (i) i.textContent = bgmOn ? '🔊' : '🔇';
+    if (i) i.textContent = sounding ? '🔊' : (bgmOn && err ? '⚠️' : '🔇');
     if (l) l.textContent = '성가';
   }
-  function bgmFadeTo(target, ms, done) {
-    if (!bgmEl) { if (done) done(); return; }
+
+  function bgmCancelFade() {
     if (bgmFadeTimer) { clearInterval(bgmFadeTimer); bgmFadeTimer = null; }
+    bgmFadeDir = 0;
+  }
+  // dir: +1 페이드인, -1 페이드아웃. 시간 기준(Date.now)이라 타이머가 쓰로틀돼도 늦게라도 목표에 닿는다.
+  function bgmFadeTo(target, ms, dir, done) {
+    if (!bgmEl) { if (done) done(); return; }
+    bgmCancelFade();
     target = Math.max(0, Math.min(1, target));
-    if (!ms || ms <= 0) { try { bgmEl.volume = target; } catch (e) { } if (done) done(); return; }
+    if (!ms || ms <= 0) { bgmSetVol(target); if (done) done(); return; }
     var from = bgmEl.volume, t0 = Date.now();
+    bgmFadeDir = dir || (target >= from ? 1 : -1);
     bgmFadeTimer = setInterval(function () {
       var p = Math.min(1, (Date.now() - t0) / ms);
-      var v = from + (target - from) * p;
-      try { bgmEl.volume = Math.max(0, Math.min(1, v)); } catch (e) { }
-      if (p >= 1) { clearInterval(bgmFadeTimer); bgmFadeTimer = null; if (done) done(); }
+      bgmSetVol(from + (target - from) * p);
+      if (p >= 1) { clearInterval(bgmFadeTimer); bgmFadeTimer = null; bgmFadeDir = 0; if (done) done(); }
     }, 40);
   }
+
+  // 사용자 제스처(클릭·키·터치) 안에서 '동기적으로' 부른다. 볼륨 0에서 시작하지 않는다!
   function bgmPlay() {
     if (!bgmEl || !bgmOn) return;
-    if (!bgmEl.paused && !bgmEl.ended) { bgmFadeTo(BGM_VOL, 1200); return; }
-    if (bgmFadeTimer) { clearInterval(bgmFadeTimer); bgmFadeTimer = null; }
-    try { bgmEl.volume = 0; } catch (e) { }
-    var p = null;
-    try { p = bgmEl.play(); } catch (e) { bgmBlocked = true; }
-    if (p && typeof p.then === 'function') {
-      p.then(function () { bgmBlocked = false; bgmFadeTo(BGM_VOL, 1500); })
-       .catch(function () { bgmBlocked = true; try { bgmEl.volume = 0; } catch (e) { } });
-    } else if (!bgmBlocked) {
-      bgmFadeTo(BGM_VOL, 1500);
+    bgmEl.muted = false;
+    if (bgmEl.error) { try { bgmEl.load(); } catch (e) { } }        // 이전에 실패했으면 다시 불러온다
+    if (bgmEl.paused || bgmEl.ended) {
+      if (bgmEl.ended) { try { bgmEl.currentTime = 0; } catch (e) { } }
+      if (bgmFadeTimer) bgmCancelFade();
+      if (bgmEl.readyState === 0) { try { bgmEl.load(); } catch (e) { } }
+      if (!(bgmEl.volume > 0.05)) bgmSetVol(BGM_START_VOL);           // 바로 들리는 0.25에서 시작 → 0.8초 안에 0.8
+      var p = null;
+      try { p = bgmEl.play(); } catch (e) {
+        bgmBlocked = true; ERRORS.push('bgm play: ' + e);
+        bgmUpdateBtn(); bgmHint('🔊 화면을 한 번 누르면 성가가 흘러요'); return;
+      }
+      bgmUpdateBtn();
+      bgmFadeTo(BGM_VOL, BGM_RAMP_MS, 1);
+      if (p && typeof p.then === 'function') {
+        p.then(function () {
+          bgmBlocked = false; bgmUpdateBtn();
+          if (!bgmEl.paused && bgmEl.volume < BGM_VOL - 0.01) bgmFadeTo(BGM_VOL, 200, 1);
+        }).catch(function (err) {
+          // 자동재생 차단(NotAllowedError) — 다시 터치하면 bgmGesture가 즉시 재시도한다
+          bgmBlocked = true;
+          ERRORS.push('bgm blocked: ' + ((err && (err.name || err.message)) || err));
+          if (ERRORS.length > 40) ERRORS.shift();
+          bgmCancelFade(); bgmSetVol(BGM_START_VOL);
+          bgmUpdateBtn(); bgmHint('🔊 화면을 한 번 누르면 성가가 흘러요');
+        });
+      }
+      return;
     }
+    // 이미 재생 중 — 페이드아웃 중이었다면 타이머를 즉시 취소하고 볼륨을 되돌린다
+    bgmBlocked = false;
+    if (bgmFadeDir < 0) { bgmCancelFade(); bgmSetVol(BGM_VOL); }
+    else if (bgmEl.volume < BGM_VOL - 0.01) bgmFadeTo(BGM_VOL, 500, 1);
+    bgmUpdateBtn();
   }
   function bgmStop() {
-    if (!bgmEl || bgmEl.paused) return;
-    bgmFadeTo(0, 600, function () { try { bgmEl.pause(); } catch (e) { } });
+    if (!bgmEl) return;
+    if (bgmEl.paused) { bgmCancelFade(); bgmUpdateBtn(); return; }
+    bgmFadeTo(0, BGM_STOP_MS, -1, function () { try { bgmEl.pause(); } catch (e) { } bgmUpdateBtn(); });
   }
   function bgmSync() { if (bgmOn && playing) bgmPlay(); else bgmStop(); }
+
+  // 🔊 성가 버튼: 소리가 나고 있을 때만 끈다. 켜져 있는데 차단돼 조용하면 '끄기'가 아니라 '소리 켜기'를 먼저 한다.
   function bgmToggle() {
-    bgmOn = !bgmOn;
-    bgmSave(); bgmUpdateBtn();
-    if (bgmOn) bgmPlay(); else bgmStop();   // 꺼져 있어도 🔊 버튼을 누르면 직접 감상 가능
+    if (bgmOn && bgmSounding()) {
+      bgmOn = false; bgmSave(); bgmStop();
+    } else {
+      if (!bgmOn) { bgmOn = true; bgmSave(); }
+      bgmPlay();
+    }
+    bgmUpdateBtn();
   }
-  // 사용자 첫 터치·키 입력에서 자동재생 차단을 풀고 성가를 시작 (모바일 Safari/Chrome 정책 대응)
-  function bgmGesture() {
-    if (bgmOn && playing && bgmEl && (bgmEl.paused || bgmEl.volume < BGM_VOL - 0.01)) bgmPlay();
+  // 사용자 터치·클릭·키 입력이면 언제든(차단됐던) 성가를 곧바로 다시 재생해 본다.
+  function bgmGesture(ev) {
+    if (ev && ev.target && ev.target.closest && ev.target.closest('#btnBgm')) return;   // 버튼 자체는 bgmToggle이 처리
+    if (!bgmOn || !bgmEl || !playing) return;
+    if (bgmEl.paused || bgmEl.volume < BGM_VOL - 0.01) bgmPlay();
   }
   document.addEventListener('pointerdown', bgmGesture, { passive: true });
   document.addEventListener('touchstart', bgmGesture, { passive: true });
+  document.addEventListener('click', bgmGesture, { passive: true });
   document.addEventListener('keydown', bgmGesture);
   introEl.addEventListener('click', bgmGesture);
   if (btnBgm) btnBgm.addEventListener('click', function (e) { e.stopPropagation(); bgmToggle(); });
+  // 실제 audio 이벤트에 맞춰 버튼 표시를 동기화
+  if (bgmEl) {
+    ['play', 'playing', 'pause', 'ended', 'emptied', 'loadeddata', 'canplay', 'stalled'].forEach(function (ev) {
+      bgmEl.addEventListener(ev, function () { bgmUpdateBtn(); });
+    });
+    bgmEl.addEventListener('error', function () {
+      var er = bgmEl.error;
+      ERRORS.push('bgm error: ' + (er ? (er.code + ' ' + (er.message || '')) : 'unknown'));
+      if (ERRORS.length > 40) ERRORS.shift();
+      bgmBlocked = false; bgmCancelFade();
+      bgmUpdateBtn(); bgmHint('⚠️ 성가 음원을 불러오지 못했어요', true);
+    });
+  }
   bgmUpdateBtn();
 
   // ─────────────────────────── TV 전체화면 · 극장(시네마) 모드 · 컨트롤 자동 숨김 ───────────────────────────
@@ -1283,7 +1368,7 @@
     hideEnding(); closeSheets();
     if (mode === 'overview') { mode = 'timeline'; btnOverview.classList.remove('on'); }
     if (mode === 'intro') return;
-    seek(0); playing = true; lastTs = 0; updatePlayBtn();
+    seek(0); playing = true; lastTs = 0; updatePlayBtn(); bgmPlay();
   });
   btnPrev.addEventListener('click', function () { prevSlide(); });
   btnNext.addEventListener('click', function () { nextSlide(); });
@@ -1307,7 +1392,7 @@
   function endDrag() {
     if (!dragging) return;
     dragging = false;
-    if (wasPlayingBeforeDrag && t < TOTAL - 0.01) { playing = true; updatePlayBtn(); }
+    if (wasPlayingBeforeDrag && t < TOTAL - 0.01) { playing = true; updatePlayBtn(); bgmPlay(); }
   }
   progressEl.addEventListener('pointerup', endDrag);
   progressEl.addEventListener('pointercancel', endDrag);
@@ -1372,7 +1457,7 @@
   endingEl.addEventListener('click', function (e) {
     var hl = e.target.closest ? e.target.closest('.hl') : null;
     if (hl) { openLightbox(parseInt(hl.getAttribute('data-n'), 10)); return; }
-    if (e.target.id === 'btnAgain') { hideEnding(); seek(0); playing = true; lastTs = 0; updatePlayBtn(); }
+    if (e.target.id === 'btnAgain') { hideEnding(); seek(0); playing = true; lastTs = 0; updatePlayBtn(); bgmPlay(); }
     else if (e.target.id === 'btnCloseEnd') { hideEnding(); }
     else if (e.target.id === 'btnEndJournal') { openJournal(null); }
     else if (e.target === endingEl) { hideEnding(); }
@@ -1447,6 +1532,7 @@
       cam.zoom = targetZoom; cam.pitch = 46; cam.bearing = -20; cam.pad = pad;
       t = 0; mode = 'timeline'; playing = true; lastTs = 0; curStep = -1;
       updatePlayBtn();
+      bgmPlay();   // 인트로 뒤 자동 시작 — 사용자 제스처가 없으면 차단될 수 있고, 그때는 첫 터치에 바로 풀린다
     }
     map.once('moveend', arrived);
     setTimeout(arrived, 3600);
@@ -1538,7 +1624,11 @@
         bgmOn: bgmOn, bgmPaused: bgmEl ? bgmEl.paused : null,
         bgmVolume: bgmEl ? +bgmEl.volume.toFixed(2) : null,
         bgmTime: bgmEl ? +bgmEl.currentTime.toFixed(2) : null,
-        bgmSrc: bgmEl ? (bgmEl.getAttribute('src') || '') : '',
+        bgmSrc: bgmEl ? (bgmEl.currentSrc || bgmEl.getAttribute('src') || '') : '',
+        bgmMuted: bgmEl ? bgmEl.muted : null,
+        bgmReadyState: bgmEl ? bgmEl.readyState : null,
+        bgmBlocked: bgmBlocked,
+        bgmError: (bgmEl && bgmEl.error) ? (bgmEl.error.code + ' ' + (bgmEl.error.message || '')) : '',
         cinema: document.body.classList.contains('cinema-mode'),
         ctrlShow: document.body.classList.contains('ctrl-show'),
         autoHidden: document.body.classList.contains('auto-hidden'),
