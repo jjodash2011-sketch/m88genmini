@@ -276,6 +276,10 @@
   var storyEl = $('storyCard'), scMeta = $('scMeta'), scTitle = $('scTitle'), scText = $('scText'), scBody = $('scBody'), scProg = $('scProg');
   var scPrevPhoto = $('scPrevPhoto'), scPlayBtn = $('scPlayBtn'), scNext = $('scNext');
 
+  // TV 전체화면 · 극장(시네마) 모드
+  var btnTv = $('btnTv'), cineExit = $('cineExit');
+  var slCineDay = $('slCineDay'), slCinePlace = $('slCinePlace'), slCineCount = $('slCineCount');
+
   if (META.totalKm) $('hud-kmtot').textContent = ' / ' + fmtKm(META.totalKm) + ' km';
 
   // ─────────────────────────── 지도 ───────────────────────────
@@ -503,6 +507,9 @@
       for (var i = 0; i < n; i++) dh += '<span class="sl-dot' + (i === k ? ' on' : '') + '"></span>';
       slDots.innerHTML = dh;
       slCount.textContent = (k + 1) + ' / ' + n;
+      if (slCineDay) slCineDay.textContent = sp.monthday + ' ' + sp.wd;
+      if (slCinePlace) slCinePlace.textContent = p.place || sp.place;
+      if (slCineCount) slCineCount.textContent = (k + 1) + '/' + n;
 
       setPins(si, si);
       updateHudSpot(sp, KM_TO[g.i0]);
@@ -510,15 +517,17 @@
     if (!slidesEl.classList.contains('show')) {
       slidesEl.classList.add('show');
       slidesEl.setAttribute('aria-hidden', 'false');
+      document.body.classList.add('sl-open');
     }
     updatePlayBtn();
   }
 
   function hideSlides() {
-    if (slideKey === '' && !slidesEl.classList.contains('show')) return;
+    if (slideKey === '' && !slidesEl.classList.contains('show')) { document.body.classList.remove('sl-open'); return; }
     slideKey = '';
     slidesEl.classList.remove('show');
     slidesEl.setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('sl-open');
   }
 
   // ─────────────────────────── 2단계: 신부님 순례기 읽기 카드 ───────────────────────────
@@ -537,6 +546,7 @@
       if (!storyEl.classList.contains('show')) {
         storyEl.classList.add('show');
         storyEl.setAttribute('aria-hidden', 'false');
+        document.body.classList.add('st-open');
       }
       updatePlayBtn();
     }
@@ -545,10 +555,11 @@
   }
 
   function hideStory() {
-    if (storyKey === '' && !storyEl.classList.contains('show')) return;
+    if (storyKey === '' && !storyEl.classList.contains('show')) { document.body.classList.remove('st-open'); return; }
     storyKey = '';
     storyEl.classList.remove('show');
     storyEl.setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('st-open');
   }
 
   // ─────────────────────────── 경로 소스 ───────────────────────────
@@ -1145,6 +1156,127 @@
     }
   }
 
+  // ─────────────────────────── 배경음악: 그레고리오 성가 ───────────────────────────
+  var bgmEl = $('bgm'), btnBgm = $('btnBgm');
+  var BGM_KEY = 'p3d_bgm_on', BGM_VOL = 0.5;
+  var bgmOn = true;
+  try { bgmOn = localStorage.getItem(BGM_KEY) !== '0'; } catch (e) { }
+  var bgmFadeTimer = null, bgmLastPlaying = false, bgmBlocked = false;
+
+  function bgmSave() { try { localStorage.setItem(BGM_KEY, bgmOn ? '1' : '0'); } catch (e) { } }
+  function bgmUpdateBtn() {
+    if (!btnBgm) return;
+    btnBgm.classList.toggle('on', bgmOn);
+    btnBgm.setAttribute('aria-pressed', bgmOn ? 'true' : 'false');
+    btnBgm.setAttribute('aria-label', bgmOn ? '그레고리오 성가 끄기' : '그레고리오 성가 켜기');
+    var i = btnBgm.querySelector('.i'), l = btnBgm.querySelector('.l');
+    if (i) i.textContent = bgmOn ? '🔊' : '🔇';
+    if (l) l.textContent = '성가';
+  }
+  function bgmFadeTo(target, ms, done) {
+    if (!bgmEl) { if (done) done(); return; }
+    if (bgmFadeTimer) { clearInterval(bgmFadeTimer); bgmFadeTimer = null; }
+    target = Math.max(0, Math.min(1, target));
+    if (!ms || ms <= 0) { try { bgmEl.volume = target; } catch (e) { } if (done) done(); return; }
+    var from = bgmEl.volume, t0 = Date.now();
+    bgmFadeTimer = setInterval(function () {
+      var p = Math.min(1, (Date.now() - t0) / ms);
+      var v = from + (target - from) * p;
+      try { bgmEl.volume = Math.max(0, Math.min(1, v)); } catch (e) { }
+      if (p >= 1) { clearInterval(bgmFadeTimer); bgmFadeTimer = null; if (done) done(); }
+    }, 40);
+  }
+  function bgmPlay() {
+    if (!bgmEl || !bgmOn) return;
+    if (!bgmEl.paused && !bgmEl.ended) { bgmFadeTo(BGM_VOL, 1200); return; }
+    if (bgmFadeTimer) { clearInterval(bgmFadeTimer); bgmFadeTimer = null; }
+    try { bgmEl.volume = 0; } catch (e) { }
+    var p = null;
+    try { p = bgmEl.play(); } catch (e) { bgmBlocked = true; }
+    if (p && typeof p.then === 'function') {
+      p.then(function () { bgmBlocked = false; bgmFadeTo(BGM_VOL, 1500); })
+       .catch(function () { bgmBlocked = true; try { bgmEl.volume = 0; } catch (e) { } });
+    } else if (!bgmBlocked) {
+      bgmFadeTo(BGM_VOL, 1500);
+    }
+  }
+  function bgmStop() {
+    if (!bgmEl || bgmEl.paused) return;
+    bgmFadeTo(0, 600, function () { try { bgmEl.pause(); } catch (e) { } });
+  }
+  function bgmSync() { if (bgmOn && playing) bgmPlay(); else bgmStop(); }
+  function bgmToggle() {
+    bgmOn = !bgmOn;
+    bgmSave(); bgmUpdateBtn();
+    if (bgmOn) bgmPlay(); else bgmStop();   // 꺼져 있어도 🔊 버튼을 누르면 직접 감상 가능
+  }
+  // 사용자 첫 터치·키 입력에서 자동재생 차단을 풀고 성가를 시작 (모바일 Safari/Chrome 정책 대응)
+  function bgmGesture() {
+    if (bgmOn && playing && bgmEl && (bgmEl.paused || bgmEl.volume < BGM_VOL - 0.01)) bgmPlay();
+  }
+  document.addEventListener('pointerdown', bgmGesture, { passive: true });
+  document.addEventListener('touchstart', bgmGesture, { passive: true });
+  document.addEventListener('keydown', bgmGesture);
+  introEl.addEventListener('click', bgmGesture);
+  if (btnBgm) btnBgm.addEventListener('click', function (e) { e.stopPropagation(); bgmToggle(); });
+  bgmUpdateBtn();
+
+  // ─────────────────────────── TV 전체화면 · 극장(시네마) 모드 · 컨트롤 자동 숨김 ───────────────────────────
+  var idleTimer = null, lastWake = 0;
+  function isCinema() { return document.body.classList.contains('cinema-mode'); }
+  function scheduleIdleHide() {
+    if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
+    if (isCinema()) {
+      idleTimer = setTimeout(function () { document.body.classList.remove('ctrl-show'); idleTimer = null; }, 3500);
+    } else if (mode === 'timeline' && playing) {
+      idleTimer = setTimeout(function () { document.body.classList.add('auto-hidden'); idleTimer = null; }, 4000);
+    }
+  }
+  function wakeControls() {
+    document.body.classList.add('ctrl-show');
+    document.body.classList.remove('auto-hidden');
+    scheduleIdleHide();
+  }
+  function enterCinema() {
+    document.body.classList.add('cinema-mode');
+    document.body.classList.remove('auto-hidden');
+    try {
+      var de = document.documentElement;
+      if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+        var pr = de.requestFullscreen ? de.requestFullscreen({ navigationUI: 'hide' }) : (de.webkitRequestFullscreen ? de.webkitRequestFullscreen() : null);
+        if (pr && pr.catch) pr.catch(function () { });   // iOS Safari 등 미지원·거부돼도 앱 내 극장 모드는 그대로 동작
+      }
+    } catch (e) { }
+    wakeControls();
+  }
+  function exitCinema() {
+    document.body.classList.remove('cinema-mode', 'ctrl-show');
+    try {
+      if (document.fullscreenElement && document.exitFullscreen) {
+        var pr = document.exitFullscreen(); if (pr && pr.catch) pr.catch(function () { });
+      } else if (document.webkitFullscreenElement && document.webkitExitFullscreen) {
+        document.webkitExitFullscreen();
+      }
+    } catch (e) { }
+    wakeControls();
+  }
+  function onFsChange() {
+    if (!document.fullscreenElement && !document.webkitFullscreenElement && isCinema()) exitCinema();
+  }
+  document.addEventListener('fullscreenchange', onFsChange);
+  document.addEventListener('webkitfullscreenchange', onFsChange);
+  if (btnTv) btnTv.addEventListener('click', function (e) { e.stopPropagation(); if (isCinema()) exitCinema(); else enterCinema(); });
+  if (cineExit) cineExit.addEventListener('click', function (e) { e.stopPropagation(); exitCinema(); });
+  document.addEventListener('pointerdown', wakeControls, { passive: true });
+  document.addEventListener('touchstart', wakeControls, { passive: true });
+  document.addEventListener('mousemove', function () {
+    var now = Date.now();
+    if (now - lastWake < 250) return;
+    lastWake = now;
+    wakeControls();
+  }, { passive: true });
+  document.addEventListener('keydown', wakeControls);
+
   // ─────────────────────────── 이벤트 연결 ───────────────────────────
   btnPlay.addEventListener('click', togglePlay);
   btnRestart.addEventListener('click', function () {
@@ -1251,6 +1383,7 @@
   document.addEventListener('keydown', function (e) {
     var overlayOn = slidesEl.classList.contains('show') || storyEl.classList.contains('show');
     if (e.key === 'Escape') {
+      if (document.body.classList.contains('cinema-mode')) { exitCinema(); return; }
       if (lightboxEl.classList.contains('show')) { closeLightbox(); return; }
       if (overlayOn) { skipSlides(); return; }
       closeSheets();
@@ -1339,6 +1472,7 @@
     if (!lastTs) lastTs = ts;
     var dt = Math.min(0.12, Math.max(0, (ts - lastTs) / 1000));
     lastTs = ts;
+    if (playing !== bgmLastPlaying) { bgmLastPlaying = playing; bgmSync(); wakeControls(); }
     if (mode !== 'timeline') return;
     if (playing) {
       t += dt * speed;
@@ -1401,6 +1535,14 @@
         loaded: map.loaded(), photoMode: PHOTO_MODE,
         slides: slidesEl.classList.contains('show'), slideKey: slideKey, slideCount: slCount.textContent,
         story: storyEl.classList.contains('show'), storyKey: storyKey, storyTitle: scTitle.textContent,
+        bgmOn: bgmOn, bgmPaused: bgmEl ? bgmEl.paused : null,
+        bgmVolume: bgmEl ? +bgmEl.volume.toFixed(2) : null,
+        bgmTime: bgmEl ? +bgmEl.currentTime.toFixed(2) : null,
+        bgmSrc: bgmEl ? (bgmEl.getAttribute('src') || '') : '',
+        cinema: document.body.classList.contains('cinema-mode'),
+        ctrlShow: document.body.classList.contains('ctrl-show'),
+        autoHidden: document.body.classList.contains('auto-hidden'),
+        cineText: slCineDay ? (slCineDay.textContent + ' · ' + slCinePlace.textContent + ' · ' + slCineCount.textContent) : '',
         errors: ERRORS.slice(-6) };
       try { st.terrain = !!map.getTerrain(); } catch (e) { st.terrain = null; }
       try { st.terrainExag = map.getTerrain() ? map.getTerrain().exaggeration : null; } catch (e2) { }
@@ -1410,6 +1552,8 @@
     play: function () { if (!playing) togglePlay(); }, pause: function () { if (playing) togglePlay(); },
     overview: showOverview, journal: openJournal, lightbox: openLightbox,
     next: nextSlide, prev: prevSlide, skip: skipSlides,
+    bgm: bgmToggle, bgmPlay: bgmPlay, bgmStop: bgmStop,
+    cinema: enterCinema, exitCinema: exitCinema, wake: wakeControls,
     photo: gotoPhoto, story: gotoStory, afterStory: gotoAfterStory,
     info: curOverlayInfo, groupOf: function (k) { return GROUP_BY_KEY[k]; },
     groups: GROUPS, steps: STEPS, starts: STEPS_START, map: map, data: D

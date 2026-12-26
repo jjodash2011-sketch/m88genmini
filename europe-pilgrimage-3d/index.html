@@ -32,6 +32,11 @@
   <button class="tbtn" id="btnList" type="button" aria-label="일정 목록"><span class="i">☰</span><span class="l">일정</span></button>
   <button class="tbtn" id="btnJournal" type="button" aria-label="순례기 읽기"><span class="i">📖</span><span class="l">순례기</span></button>
 </nav>
+<!-- 상단 우측 버튼 바 맨 앞 두 자리: 성가 토글 · TV 극장 모드. 슬라이드쇼·순례기 카드 위에서도 누를 수 있게 따로 띄운다 -->
+<button class="tbtn" id="btnBgm" type="button" aria-label="그레고리오 성가 끄기" aria-pressed="true"><span class="i">🔊</span><span class="l">성가</span></button>
+<button class="tbtn" id="btnTv" type="button" aria-label="TV 전체화면 · 극장 모드"><span class="i">📺</span><span class="l">TV</span></button>
+<!-- 극장(시네마) 모드일 때만 조작 표시 중에 나타나는 작은 종료 버튼 -->
+<button id="cineExit" type="button" aria-label="극장 모드 종료"><span aria-hidden="true">✕</span> 극장 종료</button>
 
 <footer id="controls">
   <input id="progress" type="range" min="0" max="1000" step="1" value="0" aria-label="진행 위치">
@@ -85,6 +90,8 @@
     <span class="sl-count" id="slCount">1 / 1</span>
   </div>
   <div class="sl-prog"><i id="slProg"></i></div>
+  <!-- 극장(시네마) 모드 전용 캡션: 사진 위 하단 그라데이션 오버레이 -->
+  <div class="sl-cine" aria-hidden="true"><span id="slCineDay"></span><span class="dot">·</span><span id="slCinePlace"></span><span class="dot">·</span><b id="slCineCount">1 / 1</b></div>
   <div class="sl-ctrl">
     <button type="button" id="slPrev" aria-label="이전 사진">◀ 이전</button>
     <button type="button" id="slPlayBtn" aria-label="일시정지 · 계속">⏸</button>
@@ -124,6 +131,7 @@
     <p class="intro-meta">4.18 – 5.01 · 14일 · 총 3,353.7 km · 4개국</p>
     <p class="intro-sub">이탈리아 · 프랑스 · 스페인 · 포르투갈</p>
     <p class="intro-hint">잠시 후 로마에서 출발합니다…</p>
+    <p class="intro-bgm">🔊 재생 시 그레고리오 성가가 함께 흘러요</p>
   </div>
 </div>
 
@@ -145,6 +153,8 @@
 
 <input type="file" id="dirPick" hidden>
 <input type="file" id="filePick" accept="image/*" multiple hidden>
+
+<audio id="bgm" src="audio/gregorian_chant.mp3" loop preload="metadata"></audio>
 
 <script src="data.js"></script>
 <script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js"></script>
