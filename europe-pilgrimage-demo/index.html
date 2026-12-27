@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#07101a">
+<meta name="description" content="유럽 성지순례 2026 · 하이라이트 데모 — 로마·바티칸에서 리스본 호카곶까지, 3D 위성 지도 위 금빛 순례길과 대표 사진 20장을 1~2분에 담은 하이라이트">
+<title>유럽 성지순례 2026 · 하이라이트 데모</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@300;400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css">
+<link rel="stylesheet" href="styles.css?v=20261227a">
+</head>
+<body>
+
+<div id="map" aria-label="유럽 성지순례 2026 3D 위성 지도"></div>
+
+<div id="loading"><div class="spinner"></div><span>3D 위성 지도 불러오는 중…</span></div>
+
+<!-- 좌측 상단 HUD: 코스 번호 · 도시 · 날짜 · 누적 거리 -->
+<header id="hud" aria-live="polite">
+  <div class="hud-row"><span id="hud-step">코스 1 / 7</span><span>·</span><span id="hud-date">4/19 – 4/20</span></div>
+  <div id="hud-city">로마 · 바티칸</div>
+  <div id="hud-place">바티칸 · 성 베드로 대성당</div>
+  <div class="hud-km"><b id="hud-km">20.7</b><small> km</small><span id="hud-kmtot"> / 3,353.7 km</span></div>
+</header>
+
+<!-- 우측 상단: 🔊 성가 · 📺 TV -->
+<button class="tbtn" id="btnBgm" type="button" aria-label="그레고리오 성가 끄기" aria-pressed="true"><span class="i">🔊</span><span class="l">성가</span></button>
+<button class="tbtn" id="btnTv" type="button" aria-label="TV 전체화면 · 극장 모드"><span class="i">📺</span><span class="l">TV</span></button>
+<button id="cineExit" type="button" aria-label="극장 모드 종료"><span aria-hidden="true">✕</span> 극장 종료</button>
+
+<!-- 사진 슬라이드 (도시에 도착하면 큰 사진 2~3장) -->
+<div id="slides" aria-hidden="true">
+  <div class="sl-top">
+    <span class="sl-num" id="slNum">코스 1 / 7</span>
+    <span class="sl-city" id="slCity">로마 · 바티칸</span>
+    <span class="sl-date" id="slDate">4/19 – 4/20</span>
+  </div>
+  <div class="sl-stage" id="slStage">
+    <img id="slImg" alt="">
+  </div>
+  <div class="sl-cap">
+    <b id="slTitle"></b>
+    <p id="slCaption"></p>
+  </div>
+  <div class="sl-foot">
+    <div class="sl-dots" id="slDots"></div>
+    <span class="sl-count" id="slCount">1 / 3</span>
+  </div>
+  <div class="sl-prog"><i id="slProg"></i></div>
+</div>
+
+<!-- 인트로 -->
+<div id="intro" aria-hidden="true">
+  <div class="intro-inner">
+    <p class="intro-kicker">2026 · 유럽 성지순례</p>
+    <h1>유럽 성지순례 <em>2026</em><br><span class="h1-sub">· 하이라이트 데모</span></h1>
+    <p class="intro-meta">4.18 – 5.01 · 14일 · 4개국 · 총 3,353.7 km</p>
+    <p class="intro-route">로마·바티칸 → 아시시 → 몬세라트·바르셀로나 → 루르드 → 산티아고 → 파티마 → 리스본</p>
+    <button id="btnStart" type="button">▶ 데모 시작 (약 1분 40초)</button>
+    <p class="intro-bgm">🔊 시작하면 그레고리오 성가가 함께 흐릅니다</p>
+  </div>
+</div>
+
+<!-- 엔딩 -->
+<div id="ending" aria-hidden="true">
+  <div class="end-card"></div>
+</div>
+
+<!-- 하단 재생 바 -->
+<footer id="controls">
+  <input id="progress" type="range" min="0" max="1000" step="1" value="0" aria-label="진행 위치">
+  <div id="ctrlrow">
+    <button class="cbtn" id="btnRestart" type="button" aria-label="처음부터">⏮</button>
+    <button class="cbtn" id="btnPrev" type="button" aria-label="이전 코스">◀ 이전</button>
+    <button class="cbtn primary" id="btnPlay" type="button" aria-label="재생">▶</button>
+    <button class="cbtn" id="btnNext" type="button" aria-label="다음 코스">다음 ▶</button>
+    <div id="speeds" role="group" aria-label="재생 속도">
+      <button type="button" data-speed="0.5">0.5x</button>
+      <button type="button" data-speed="1" class="on">1x</button>
+      <button type="button" data-speed="2">2x</button>
+    </div>
+  </div>
+</footer>
+
+<div id="attrib">위성 © Esri · Maxar · Earthstar Geographics · 지형 © AWS Terrain Tiles</div>
+
+<audio id="bgm" loop preload="auto" playsinline>
+  <source src="audio/gregorian_chant.mp3?v=20261227a" type="audio/mpeg">
+</audio>
+
+<script src="data.js?v=20261227a"></script>
+<script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js"></script>
+<script src="app.js?v=20261227a"></script>
+</body>
+</html>
