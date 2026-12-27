@@ -28,11 +28,11 @@
   var TERRAIN_EXAG = 1.6;
   var ORBIT_DEG = 14;        // 도착 후 천천히 도는 각도
 
-  // 시간 구성 (1x 기준)
-  var SLIDE_DUR = 2.8;       // 사진 한 장 머무름 (2.4~2.8초)
-  var ARRIVE_DUR = 1.2;      // 도착 후 3D 지도에 머무는 시간
-  var FINALE_DUR = 3.6;      // 마지막 전체 조망 → 엔딩 카드
-  var FLY0_DUR = 4.0;        // 첫 도시(로마)로 날아가는 인트로 비행
+  // 시간 구성 (1x 기준) — 약 50초 하이라이트
+  var SLIDE_DUR = 2.0;       // 사진 한 장 머무름 (장당 2초)
+  var ARRIVE_DUR = 0.5;      // 도착 후 3D 지도에 머무는 시간
+  var FINALE_DUR = 2.4;      // 마지막 전체 조망 → 엔딩 카드
+  var FLY0_DUR = 2.8;        // 첫 도시(로마)로 날아가는 인트로 비행
 
   // ─────────────────────────── 지오메트리 ───────────────────────────
   function havM(lat1, lon1, lat2, lon2) {
@@ -116,7 +116,7 @@
       var b = bearingAt(L, L.len);
       c.arriveBearing = b === null ? 0 : b;
     }
-    c.moveDur = c.num === 1 ? FLY0_DUR : (c.hasAir ? 5.0 : clamp(3.5 + c.km / 350 * 1.5, 3.5, 5.0));
+    c.moveDur = c.num === 1 ? FLY0_DUR : (c.hasAir ? 2.9 : clamp(2.4 + c.km / 350 * 0.6, 2.4, 2.9));
     c.moveZoom = c.hasAir ? 6.5 : (c.km <= 50 ? 11.2 : c.km <= 200 ? 9.3 : c.km <= 450 ? 8.2 : c.km <= 800 ? 7.4 : 6.6);
   });
 

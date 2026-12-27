@@ -142,8 +142,8 @@ body.cinema-mode:not(.ctrl-show) #cineExit{opacity:0;pointer-events:none}
 .sl-stage{flex:1 1 auto;min-height:0;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden;border-radius:16px}
 #slImg{max-width:100%;max-height:100%;width:auto;height:auto;border-radius:14px;background:#0d141d;
   box-shadow:0 26px 70px rgba(0,0,0,.72),0 0 0 1px rgba(255,255,255,.08);transform-origin:50% 50%;will-change:transform}
-#slImg.kb-in{animation:kbIn 3.6s linear both}
-#slImg.kb-out{animation:kbOut 3.6s linear both}
+#slImg.kb-in{animation:kbIn 2.2s linear both}
+#slImg.kb-out{animation:kbOut 2.2s linear both}
 @keyframes kbIn{from{transform:scale(1)}to{transform:scale(1.085)}}
 @keyframes kbOut{from{transform:scale(1.085)}to{transform:scale(1)}}
 .sl-cap{flex:0 0 auto;padding:12px 6px 0;text-align:center}
