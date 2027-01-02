@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#07101a">
+<meta name="description" content="유럽 성지순례 2026 순례단 앨범 — 실제 위성사진과 3D 지형 위를 드론처럼 날아가는 순례길 플라이오버 · 장소별 사진 슬라이드쇼와 김동우 비오로 신부님 순례기">
+<title>유럽 성지순례 2026 · 순례단 앨범</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hahmlet:wght@300;400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css">
+<link rel="stylesheet" href="styles.css?v=20270102a">
+</head>
+<body>
+
+<div id="map" aria-label="유럽 성지순례 3D 위성 지도"></div>
+
+<div id="loading"><div class="spinner"></div><span>3D 위성 지도 불러오는 중…</span></div>
+
+<header id="hud" aria-live="polite">
+  <div class="hud-row"><span id="hud-day">DAY 1 / 14</span><span>·</span><span id="hud-date">4/18 토</span></div>
+  <div id="hud-city">로마</div>
+  <div id="hud-place">로마 · 산 파올로</div>
+  <div class="hud-km"><b id="hud-km">0.0</b><small> km</small><span id="hud-kmtot"> / 3,353.7 km</span></div>
+</header>
+
+<nav id="topbtns" aria-label="지도 도구">
+  <button class="tbtn" id="btnOverview" type="button" aria-label="전체 보기"><span class="i">⤢</span><span class="l">전체</span></button>
+  <button class="tbtn" id="btnDays" type="button" aria-label="날짜 선택"><span class="i">📅</span><span class="l">날짜</span></button>
+  <button class="tbtn" id="btnMapType" type="button" aria-label="지도 전환 (위성 / 지형)"><span class="i">🛰️</span><span class="l">위성</span></button>
+  <button class="tbtn" id="btnList" type="button" aria-label="일정 목록"><span class="i">☰</span><span class="l">일정</span></button>
+  <button class="tbtn" id="btnJournal" type="button" aria-label="순례기 읽기"><span class="i">📖</span><span class="l">순례기</span></button>
+</nav>
+<!-- 상단 우측 버튼 바 맨 앞 두 자리: 성가 토글 · TV 극장 모드. 슬라이드쇼·순례기 카드 위에서도 누를 수 있게 따로 띄운다 -->
+<button class="tbtn" id="btnBgm" type="button" aria-label="그레고리오 성가 끄기" aria-pressed="true"><span class="i">🔊</span><span class="l">성가</span></button>
+<button class="tbtn" id="btnTv" type="button" aria-label="TV 전체화면 · 극장 모드"><span class="i">📺</span><span class="l">TV</span></button>
+<!-- 극장(시네마) 모드일 때만 조작 표시 중에 나타나는 작은 종료 버튼 -->
+<button id="cineExit" type="button" aria-label="극장 모드 종료"><span aria-hidden="true">✕</span> 극장 종료</button>
+
+<footer id="controls">
+  <input id="progress" type="range" min="0" max="1000" step="1" value="0" aria-label="진행 위치">
+  <div id="ctrlrow">
+    <button class="cbtn" id="btnRestart" type="button" aria-label="처음부터">⏮</button>
+    <button class="cbtn" id="btnPrev" type="button" aria-label="이전 장소">◀</button>
+    <button class="cbtn primary" id="btnPlay" type="button" aria-label="재생">▶</button>
+    <button class="cbtn" id="btnNext" type="button" aria-label="다음 장소">▶</button>
+    <div id="speeds" role="group" aria-label="재생 속도">
+      <button type="button" data-speed="0.5">0.5x</button>
+      <button type="button" data-speed="1" class="on">1x</button>
+      <button type="button" data-speed="2">2x</button>
+    </div>
+  </div>
+</footer>
+
+<div id="attrib">위성 © Esri · Maxar · Earthstar Geographics · 지형 © AWS Terrain Tiles</div>
+
+<div class="backdrop" id="backdrop"></div>
+
+<section class="sheet" id="sheetDays" aria-label="날짜 선택">
+  <div class="sheet-head"><h3>날짜 선택 · 날짜별 순례기</h3><button class="xbtn" type="button" data-close aria-label="닫기">✕</button></div>
+  <div class="sheet-body" id="daysBody"></div>
+</section>
+
+<section class="sheet" id="sheetList" aria-label="일정 목록">
+  <div class="sheet-head"><h3>일정 · 날짜별 사진</h3><button class="xbtn" type="button" data-close aria-label="닫기">✕</button></div>
+  <div class="sheet-body" id="listBody"></div>
+</section>
+
+<section class="sheet journal" id="sheetJournal" aria-label="순례기">
+  <div class="sheet-head"><h3>📖 2026 성지순례 순례기</h3><button class="xbtn" type="button" data-close aria-label="닫기">✕</button></div>
+  <div class="sheet-body" id="journalBody"></div>
+</section>
+
+<!-- 1단계: 장소(날짜)별 사진 슬라이드쇼 (최대 10장) -->
+<div id="slides" aria-hidden="true">
+  <div class="sl-top">
+    <span class="sl-day" id="slDay">DAY 1 / 14 · 4/18 토</span>
+    <span class="sl-title" id="slTitle">출국 · 로마 도착</span>
+  </div>
+  <div class="sl-stage" id="slStage">
+    <img id="slImg" alt="">
+  </div>
+  <div class="sl-cap">
+    <b id="slPlace"></b>
+    <span class="sl-meta" id="slMeta"></span>
+  </div>
+  <div class="sl-status">
+    <div class="sl-dots" id="slDots"></div>
+    <span class="sl-count" id="slCount">1 / 1</span>
+  </div>
+  <div class="sl-prog"><i id="slProg"></i></div>
+  <!-- 극장(시네마) 모드 전용 캡션: 사진 위 하단 그라데이션 오버레이 -->
+  <div class="sl-cine" aria-hidden="true"><span id="slCineDay"></span><span class="dot">·</span><span id="slCinePlace"></span><span class="dot">·</span><b id="slCineCount">1 / 1</b></div>
+  <div class="sl-ctrl">
+    <button type="button" id="slPrev" aria-label="이전 사진">◀ 이전</button>
+    <button type="button" id="slPlayBtn" aria-label="일시정지 · 계속">⏸</button>
+    <button type="button" id="slNext" aria-label="다음 사진">다음 ▶</button>
+  </div>
+  <div class="sl-ctrl2">
+    <button type="button" id="slJr" aria-label="신부님 글 보기 (건너뛰기)">📖 신부님 글 보기</button>
+    <button type="button" id="slClose" aria-label="지도로 돌아가기 (건너뛰기)">🗺 지도로</button>
+  </div>
+</div>
+
+<!-- 2단계: 김동우 비오로 신부님 순례기 읽기 카드 -->
+<section id="storyCard" aria-hidden="true" aria-label="김동우 비오로 신부님 순례기">
+  <article class="sc-card">
+    <header class="sc-head">
+      <p class="sc-kicker">📖 김동우 비오로 신부님 순례기</p>
+      <p class="sc-meta" id="scMeta">DAY 1 · 4/18 토</p>
+      <h2 class="sc-title" id="scTitle">인천 → 로마</h2>
+    </header>
+    <div class="sc-body" id="scBody">
+      <p id="scText"></p>
+      <p class="sc-sign">— 순례단 동반 신부, 김동우 비오로</p>
+    </div>
+    <div class="sc-prog"><i id="scProg"></i></div>
+    <div class="sc-ctrl">
+      <button type="button" id="scPrevPhoto" aria-label="이전 사진으로">◀ 이전 사진</button>
+      <button type="button" id="scPlayBtn" aria-label="일시정지 · 계속">⏸ 계속</button>
+      <button type="button" id="scNext" class="primary" aria-label="다음 장소로 출발">다음 장소로 출발 ▶</button>
+    </div>
+  </article>
+</section>
+
+<div id="intro" aria-hidden="true">
+  <div class="intro-inner">
+    <p class="intro-kicker">2026 · 유럽 성지순례 · 순례단 앨범</p>
+    <h1>유럽 성지순례 <em>2026</em></h1>
+    <p class="intro-meta">4.18 – 5.01 · 14일 · 총 3,353.7 km · 4개국</p>
+    <p class="intro-sub">이탈리아 · 프랑스 · 스페인 · 포르투갈</p>
+    <p class="intro-hint">잠시 후 로마에서 출발합니다…</p>
+    <p class="intro-bgm">🔊 재생 시 그레고리오 성가가 함께 흘러요</p>
+  </div>
+</div>
+
+<div id="ending" aria-hidden="true">
+  <div class="end-card"></div>
+</div>
+
+<div id="lightbox" aria-hidden="true">
+  <button id="lbClose" class="xbtn" type="button" aria-label="닫기">✕</button>
+  <img id="lbImg" alt="">
+  <div class="lb-cap"><b id="lbTitle"></b><span id="lbSub"></span><p id="lbText"></p></div>
+</div>
+
+<div id="photobar">
+  <span id="photobarText">사진을 불러오지 못했어요.</span>
+  <button type="button" id="btnPickDir">폴더 선택</button>
+  <button type="button" id="btnPickFiles">사진 선택</button>
+</div>
+
+<input type="file" id="dirPick" hidden>
+<input type="file" id="filePick" accept="image/*" multiple hidden>
+
+<audio id="bgm" loop preload="auto" playsinline>
+  <source src="audio/gregorian_chant.mp3?v=20270102a" type="audio/mpeg">
+</audio>
+
+<script src="data.js?v=20270102a"></script>
+<script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js"></script>
+<script src="app.js?v=20270102a"></script>
+</body>
+</html>
