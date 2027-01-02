@@ -349,6 +349,47 @@ button{font-family:inherit;cursor:pointer}
 .end-btns button#btnAgain{background:linear-gradient(180deg,#ffe08a,#ffb02e);color:#1a1200;border:0}
 .end-jr-btn{display:block;width:100%;height:48px;margin-top:8px;border-radius:14px;border:1px solid rgba(255,209,102,.5);
   background:rgba(255,209,102,.14);color:var(--gold);font-size:13.5px;font-weight:800}
+.end-map-btn{border-color:var(--line);background:rgba(255,255,255,.07);color:var(--txt)}
+
+/* ───────── 전체 코스 피날레 (엔딩 직전) ───────── */
+#finale{position:fixed;left:0;right:0;bottom:calc(122px + var(--safe-b));z-index:30;display:flex;justify-content:center;
+  padding:0 12px;pointer-events:none;opacity:0;transform:translateY(12px) scale(.98);
+  transition:opacity .7s ease, transform .7s cubic-bezier(.2,.85,.25,1), bottom .45s ease}
+#finale.show{opacity:1;transform:none}
+body.end-open #finale{opacity:0}
+.fin-badge{max-width:100%;padding:10px 18px 11px;border-radius:18px;text-align:center;
+  background:linear-gradient(180deg,rgba(12,22,36,.88),rgba(7,13,22,.88));border:1px solid rgba(255,209,102,.42);
+  -webkit-backdrop-filter:blur(14px) saturate(130%);backdrop-filter:blur(14px) saturate(130%);
+  box-shadow:0 14px 40px rgba(0,0,0,.5),0 0 0 1px rgba(255,255,255,.04) inset}
+.fin-kicker{margin:0;font-family:"Hahmlet",Georgia,"Nanum Myeongjo",serif;font-size:clamp(16px,2.5vw,23px);font-weight:800;
+  color:#fdf6e6;letter-spacing:-.01em;white-space:nowrap}
+.fin-stats{margin:4px 0 0;font-size:clamp(11px,1.15vw,13.5px);font-weight:700;color:var(--txt-2);
+  letter-spacing:.01em;font-variant-numeric:tabular-nums}
+.fin-stats .sep{opacity:.45;margin:0 6px}
+.fin-stats #finKm{color:var(--gold);font-weight:800}
+
+/* 피날레에서는 기존 스팟 핀을 숨기고 거점 허브만 보여 준다 */
+.pin{transition:opacity .4s ease}
+body.finale-on .pin{opacity:0;pointer-events:none}
+body.finale-on #hud-kmtot{display:none}
+.fin-hub{display:none;width:0;height:0;pointer-events:none}
+body.finale-on .fin-hub{display:block}
+.fin-hub .fin-dot{position:absolute;left:-5px;top:-5px;width:10px;height:10px;border-radius:50%;background:var(--gold);border:2px solid #fff;
+  box-shadow:0 0 0 3px rgba(255,209,102,.28),0 0 14px rgba(255,170,40,.95)}
+.fin-hub .fin-ring{position:absolute;left:-12px;top:-12px;width:24px;height:24px;border-radius:50%;border:1.5px solid rgba(255,209,102,.7);
+  animation:finPing 2.4s ease-out infinite}
+@keyframes finPing{0%{transform:scale(.45);opacity:.9}100%{transform:scale(1.75);opacity:0}}
+.fin-hub .fin-label{position:absolute;white-space:nowrap;font-size:clamp(11px,1.05vw,14.5px);font-weight:800;color:#fff;letter-spacing:-.01em;
+  padding:3px 9px;border-radius:999px;background:rgba(9,15,25,.78);border:1px solid rgba(255,209,102,.42);
+  box-shadow:0 4px 14px rgba(0,0,0,.55);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);line-height:1.25}
+.fin-hub .fin-label.fin-up{bottom:12px;left:50%;transform:translateX(-50%)}
+.fin-hub .fin-label.fin-down{top:12px;left:50%;transform:translateX(-50%)}
+.fin-hub .fin-label.fin-left{right:12px;top:50%;transform:translateY(-50%)}
+.fin-hub .fin-label.fin-right{left:12px;top:50%;transform:translateY(-50%)}
+.fin-hub .fin-label.fin-upright{left:8px;bottom:10px}
+.fin-hub .fin-label.fin-upleft{right:8px;bottom:10px}
+.fin-hub .fin-label.fin-downright{left:8px;top:10px}
+.fin-hub .fin-label.fin-downleft{right:8px;top:10px}
 
 /* ───────── 라이트박스 ───────── */
 #lightbox{position:fixed;inset:0;z-index:70;display:flex;flex-direction:column;align-items:center;justify-content:center;
@@ -388,7 +429,7 @@ button{font-family:inherit;cursor:pointer}
   #speeds button{min-width:40px}
 }
 @media (prefers-reduced-motion:reduce){
-  .dot::after,.intro-hint{animation:none}
+  .dot::after,.intro-hint,.fin-hub .fin-ring{animation:none}
   .moment-card{animation:none}
 }
 
@@ -413,6 +454,9 @@ body.auto-hidden #topbtns, body.auto-hidden #btnBgm, body.auto-hidden #btnTv, bo
 body.auto-hidden .sl-ctrl, body.auto-hidden .sl-ctrl2{opacity:0;pointer-events:none;transform:translateY(14px) scale(.98)}
 body.auto-hidden .sl-status, body.auto-hidden .sl-prog{opacity:0}
 body.auto-hidden .sc-ctrl{opacity:0;pointer-events:none}
+
+/* 피날레 요약 배지 — 일반 재생 중 자동 숨김 상태(하단 바가 숨었을 때)엔 화면 아래로 내려온다 */
+body.auto-hidden #finale{bottom:calc(22px + var(--safe-b))}
 
 /* 극장(시네마) 모드 — 조작이 없을 땐 상단·하단 메뉴를 모두 숨긴다 */
 body.cinema-mode #topbtns, body.cinema-mode #btnBgm, body.cinema-mode #btnTv{opacity:0;pointer-events:none}
@@ -449,6 +493,15 @@ body.cinema-mode .sl-ctrl button{height:52px;background:rgba(9,15,25,.66);border
 body.cinema-mode .sl-ctrl2 button{height:46px;background:rgba(9,15,25,.58)}
 body.cinema-mode .sl-ctrl2 #slJr{background:rgba(42,33,12,.66);border-color:rgba(255,209,102,.5)}
 body.cinema-mode:not(.ctrl-show) .sl-ctrl, body.cinema-mode:not(.ctrl-show) .sl-ctrl2{transform:translateX(-50%) translateY(14px) scale(.98)}
+
+/* 극장 모드 피날레: 요약 배지를 TV에서도 멀리서 잘 보이게 크게, 조작이 떠 있을 땐 위로 비켜 준다 */
+body.cinema-mode #finale{bottom:calc(26px + var(--safe-b))}
+body.cinema-mode.ctrl-show #finale{bottom:calc(132px + var(--safe-b))}
+body.cinema-mode .fin-badge{padding:13px 26px 15px;border-radius:20px}
+body.cinema-mode .fin-kicker{font-size:clamp(22px,2.4vw,34px)}
+body.cinema-mode .fin-stats{font-size:clamp(14px,1.35vw,20px);margin-top:6px}
+body.cinema-mode .fin-hub .fin-label{font-size:clamp(13px,1.25vw,19px);padding:4px 11px}
+body.cinema-mode .fin-hub .fin-dot{left:-6px;top:-6px;width:12px;height:12px}
 
 /* 극장 모드 순례기 카드: TV에서 멀리서도 읽도록 큰 글자 */
 body.cinema-mode #storyCard{padding:0;background:#04070c;-webkit-backdrop-filter:none;backdrop-filter:none}

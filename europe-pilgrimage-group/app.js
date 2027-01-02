@@ -49,6 +49,10 @@
   var STORY_CPC = META.storySecPerChar || 24;        // 글자 수 ÷ 24 초 (6~14초로 클램프)
   var ARRIVE_DUR = 0.5;      // 도착 후 카메라가 멈추는 시간 → 그 뒤 슬라이드가 열림
   var PAUSE_DUR = 0.45;      // 같은 날 권역 안의 짧은 정차
+  var FINALE_DUR = 5.6;      // 엔딩 카드 직전 전체 코스 피날레 (1x 기준)
+  var FINALE_CAM_MS = 3000;  // 피날레에서 유럽 전체 코스로 부드럽게 줌아웃하는 시간
+  var FINALE_PITCH = 12;     // 노선이 한눈에 보이도록 낮춘 시선 각도
+  var FINALE_BEARING = -4;
 
   function spotFile(sp) { return (sp && sp.photo) ? sp.photo : ''; }
 
@@ -190,6 +194,8 @@
     }
     if (g.i1 < MAPPED.length - 1) pushStep({ k: 'move', li: g.i1 }, moveDur(LEGS[g.i1]));
   });
+  // 마지막 날 순례기 카드 뒤 → 전체 코스 피날레 → 엔딩(맺음말) 카드
+  var FINALE_STEP = pushStep({ k: 'finale' }, FINALE_DUR);
 
   var KM_TO = [0];
   for (var l0 = 0; l0 < LEGS.length; l0++) KM_TO.push(Math.round((KM_TO[l0] + LEGS[l0].km) * 10) / 10);
@@ -264,6 +270,7 @@
   var daysBody = $('daysBody'), listBody = $('listBody'), journalBody = $('journalBody');
   var introEl = $('intro');
   var endingEl = $('ending');
+  var finaleEl = $('finale'), finKicker = $('finKicker'), finKm = $('finKm'), finPhotos = $('finPhotos'), finMeta = $('finMeta');
   var lightboxEl = $('lightbox'), lbImg = $('lbImg'), lbTitle = $('lbTitle'), lbSub = $('lbSub'), lbText = $('lbText'), lbClose = $('lbClose');
   var photobar = $('photobar'), photobarText = $('photobarText');
   var dirPick = $('dirPick'), filePick = $('filePick');
@@ -283,6 +290,12 @@
   var slCineDay = $('slCineDay'), slCinePlace = $('slCinePlace'), slCineCount = $('slCineCount');
 
   if (META.totalKm) $('hud-kmtot').textContent = ' / ' + fmtKm(META.totalKm) + ' km';
+
+  // 피날레 요약 배지 문구 (data.js 값 그대로)
+  if (finKicker) finKicker.textContent = (META.daysCount || 14) + '일간의 순례 여정';
+  if (finKm) finKm.textContent = '총 ' + fmtKm(META.totalKm) + ' km';
+  if (finPhotos) finPhotos.textContent = '사진 ' + (META.photoCount || 0) + '장';
+  if (finMeta) finMeta.textContent = (META.daysCount || 14) + '일 · ' + ((META.countries || []).length || 4) + '개국';
 
   // ─────────────────────────── 지도 ───────────────────────────
   if (!window.maplibregl) {
@@ -359,7 +372,21 @@
         paint: { 'line-color': '#FFE08A', 'line-width': 3.8, 'line-opacity': 1 } },
       { id: 'live-air', type: 'line', source: 'live', filter: ['==', ['get', 'm'], 'air'],
         layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: { 'line-color': '#FFE08A', 'line-width': 3.4, 'line-dasharray': [2, 1.4], 'line-opacity': 1 } }
+        paint: { 'line-color': '#FFE08A', 'line-width': 3.4, 'line-dasharray': [2, 1.4], 'line-opacity': 1 } },
+
+      // 피날레(전체 코스) 전용 — 28구간 전체를 한눈에 강조 (평소엔 숨김)
+      { id: 'fin-glow', type: 'line', source: 'done', filter: ['!=', ['get', 'm'], 'air'],
+        layout: { 'visibility': 'none', 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#ff8a1e', 'line-width': 26, 'line-blur': 16, 'line-opacity': 0.36 } },
+      { id: 'fin-core', type: 'line', source: 'done', filter: ['!=', ['get', 'm'], 'air'],
+        layout: { 'visibility': 'none', 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#FFE08A', 'line-width': 4.4, 'line-opacity': 1 } },
+      { id: 'fin-air-glow', type: 'line', source: 'done', filter: ['==', ['get', 'm'], 'air'],
+        layout: { 'visibility': 'none', 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#6cc4ff', 'line-width': 18, 'line-blur': 12, 'line-opacity': 0.34 } },
+      { id: 'fin-air', type: 'line', source: 'done', filter: ['==', ['get', 'm'], 'air'],
+        layout: { 'visibility': 'none', 'line-cap': 'round', 'line-join': 'round' },
+        paint: { 'line-color': '#bfe6ff', 'line-width': 4, 'line-dasharray': [2.2, 1.7], 'line-opacity': 1 } }
     ]
   };
 
@@ -428,6 +455,46 @@
     momentEl.className = 'moment';
     momentMk = new maplibregl.Marker({ element: momentEl, anchor: 'bottom', offset: [0, -6] });
   }
+
+  // ─────────────────────────── 피날레: 전체 코스 거점 ───────────────────────────
+  // 실제 data.js 스팟(n)의 이름과 좌표를 그대로 쓴다. 라벨 방향(pos)은 겹침을 피하려고 정했다.
+  var FINALE_HUBS = [
+    { n: 2,  label: '로마', pos: 'left' },
+    { n: 7,  label: '아시시', pos: 'upleft' },
+    { n: 9,  label: '몬세라트 · 바르셀로나', pos: 'down' },
+    { n: 14, label: '루르드', pos: 'up' },
+    { n: 18, label: '부르고스', pos: 'left' },
+    { n: 20, label: '코바동가', pos: 'downright' },
+    { n: 21, label: '산티아고', pos: 'up' },
+    { n: 25, label: '파티마', pos: 'up' },
+    { n: 30, label: '리스본 · 호카곶', pos: 'right' }
+  ];
+  var finHubs = [];
+
+  function buildFinaleHubs() {
+    FINALE_HUBS.forEach(function (h) {
+      var sp = SPOT_N[h.n];
+      if (!sp) return;
+      var el = document.createElement('div');
+      el.className = 'fin-hub';
+      el.innerHTML = '<span class="fin-ring"></span><span class="fin-dot"></span>' +
+        '<span class="fin-label fin-' + h.pos + '">' + esc(h.label) + '</span>';
+      var mk = new maplibregl.Marker({ element: el, anchor: 'center' }).setLngLat([sp.lon, sp.lat]).addTo(map);
+      finHubs.push(mk);
+    });
+  }
+
+  // 전체 순례 노선(도로 27 + 항공 1)의 경계
+  var FIN_BOUNDS = (function () {
+    var b = [Infinity, Infinity, -Infinity, -Infinity];
+    LEGS.forEach(function (L) {
+      L.coords.forEach(function (c) {
+        if (c[0] < b[0]) b[0] = c[0]; if (c[1] < b[1]) b[1] = c[1];
+        if (c[0] > b[2]) b[2] = c[0]; if (c[1] > b[3]) b[3] = c[1];
+      });
+    });
+    return [[b[0], b[1]], [b[2], b[3]]];
+  })();
 
   function setPins(visitedUpTo, cur) {
     for (var i = 0; i < pins.length; i++) {
@@ -618,9 +685,65 @@
       var g = map.getSource('guide');
       if (g) g.setData(guideFC());
       lastDone = -1; lastGuideFrom = -1; lastLiveKey = '';
+      applyFinaleLayers();
     } catch (e) { ERRORS.push('resync: ' + e); }
   }
   map.on('style.load', resyncStyle);
+
+  // ─────────────────────────── 전체 코스 피날레 ───────────────────────────
+  var finaleOn = false;
+
+  function finalePad() {
+    var c = map.getContainer();
+    var w = c.clientWidth || window.innerWidth, h = c.clientHeight || window.innerHeight;
+    if (w >= 900) return { top: Math.round(h * 0.15), bottom: Math.round(h * 0.17), left: Math.round(w * 0.055), right: Math.round(w * 0.055) };
+    return { top: Math.round(h * 0.13), bottom: Math.round(h * 0.20), left: 16, right: 16 };
+  }
+
+  // MapLibre cameraForBounds는 현재 transform에 걸린 패딩까지 함께 계산하므로,
+  // fitBounds와 같은 방식으로 패딩을 0으로 둔 상태에서 여백(pad)만 넘겨 계산한다.
+  function finaleTargetCam() {
+    var pad = finalePad(), c = null;
+    try {
+      var cp = map.getPadding();
+      if (cp.top || cp.bottom || cp.left || cp.right) map.jumpTo({ padding: { top: 0, bottom: 0, left: 0, right: 0 } });
+      c = map.cameraForBounds(FIN_BOUNDS, { padding: pad, bearing: FINALE_BEARING, pitch: FINALE_PITCH });
+    } catch (e) { c = null; }
+    if (!c) c = { center: map.getCenter(), zoom: 4.6 };
+    var z = Math.max(3, Math.min(5.8, c.zoom));
+    return { center: [c.center.lng, c.center.lat], zoom: z, pitch: FINALE_PITCH, bearing: FINALE_BEARING, pad: pad };
+  }
+
+  // snap=true(진행 바 되감기·장면 건너뛰기)면 바로, 평소 재생이면 3초 동안 부드럽게 줌아웃
+  function finaleCam(snap) {
+    if (!map || !map.style) return;
+    var tc = finaleTargetCam();
+    cam.zoom = tc.zoom; cam.pitch = tc.pitch; cam.bearing = norm360(tc.bearing); cam.pad = tc.pad.top;
+    var o = { center: tc.center, zoom: tc.zoom, pitch: tc.pitch, bearing: tc.bearing, essential: true };
+    if (snap) { map.jumpTo(o); return; }
+    o.duration = FINALE_CAM_MS;
+    o.easing = function (k) { return k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2; };
+    map.easeTo(o);
+  }
+
+  function applyFinaleLayers() {
+    if (!map || !map.style) return;
+    ['fin-glow', 'fin-core', 'fin-air-glow', 'fin-air'].forEach(function (id) {
+      try { if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', finaleOn ? 'visible' : 'none'); } catch (e) { }
+    });
+  }
+
+  function setFinale(on) {
+    on = !!on;
+    if (on === finaleOn) return;
+    finaleOn = on;
+    document.body.classList.toggle('finale-on', on);
+    if (finaleEl) {
+      finaleEl.classList.toggle('show', on);
+      finaleEl.setAttribute('aria-hidden', on ? 'false' : 'true');
+    }
+    applyFinaleLayers();
+  }
 
   // ─────────────────────────── 카메라 상태 ───────────────────────────
   var cam = { zoom: 4.6, pitch: 30, bearing: 0, pad: 0 };
@@ -663,6 +786,25 @@
   // ─────────────────────────── 렌더 ───────────────────────────
   function enterStep(idx, step, snap) {
     curStep = idx;
+    if (step.k === 'finale') {
+      hideMoment(); hideSlides(); hideStory();
+      setPins(MAPPED.length - 1, -1);
+      updateDone(LEGS.length);
+      setGuideFrom(LEGS.length);
+      updateLive(null, null);
+      dotEl.style.display = 'none';
+      planeEl.style.display = 'none';
+      setFinale(true);
+      finaleCam(snap);
+      setText(elDay, '여정 완료');
+      setText(elDate, META.period || '4.18 – 5.01');
+      setText(elCity, '전체 코스');
+      setText(elPlace, (META.daysCount || 14) + '일 · ' + ((META.countries || []).length || 4) + '개국 · 사진 ' + (META.photoCount || 0) + '장');
+      setText(elKm, fmtKm(META.totalKm));
+      lastKm = META.totalKm;
+      return;
+    }
+    setFinale(false);
     if (step.k === 'move') {
       var li = step.li;
       hideMoment(); hideSlides(); hideStory();
@@ -699,7 +841,9 @@
     if (si !== curStep || snap) enterStep(si, step, snap);
     needSnap = false; forceSnap = false;
 
-    if (step.k === 'move') {
+    if (step.k === 'finale') {
+      // 카메라는 enterStep에서 easeTo/jumpTo로 한 번에 맞춘다 — 전체 코스를 가만히 감상
+    } else if (step.k === 'move') {
       var L = LEGS[step.li];
       var p = frac * frac * (3 - 2 * frac);
       var dist = p * L.len;
@@ -736,8 +880,7 @@
         slProg.style.width = (within * 100).toFixed(1) + '%';
       } else {
         hideSlides();
-        if (t >= TOTAL - 0.01 && g.index === GROUPS.length - 1) hideStory();
-        else showStory(g, frac);
+        showStory(g, frac);
       }
       var tz3 = DWELL_ZOOM[g.i0] + zAdj() * 0.7 + 0.35 * frac;
       var tp3 = 46 - 6 * frac;
@@ -803,7 +946,8 @@
   function seek(tNew) {
     t = Math.max(0, Math.min(TOTAL, tNew));
     var si = stepAt(t), step = STEPS[si];
-    if (step.k === 'move') resetOrbitFrom(step.li + 1);
+    if (step.k === 'finale') resetOrbitFrom(MAPPED.length);
+    else if (step.k === 'move') resetOrbitFrom(step.li + 1);
     else { resetOrbitFrom(step.si); orbit0[step.si] = defaultArrivalBearing(step.si); }
     curStep = -1;
     forceSnap = true;
@@ -834,11 +978,9 @@
   function gotoAfterStory(g) {
     if (!g) return;
     if (g.index === GROUPS.length - 1) {
-      playing = false; updatePlayBtn();
-      seek(TOTAL);
       hideSlides(); hideStory();
-      buildEnding();
-      showEnding();
+      seek(STEPS_START[FINALE_STEP.idx] + 0.01);
+      updatePlayBtn();
       return;
     }
     seek(STEPS_START[g.storyStep] + STEPS[g.storyStep].dur + 0.01);
@@ -869,6 +1011,11 @@
       return;
     }
     var si = stepAt(t), step = STEPS[si];
+    if (step.k === 'finale') {
+      t = TOTAL; playing = false; updatePlayBtn();
+      showEnding();
+      return;
+    }
     if (step.k === 'move') {
       var destSi = Math.min(MAPPED.length - 1, step.li + 1);
       var gd = GROUPS[GROUP_OF_SI[destSi]];
@@ -892,6 +1039,7 @@
       seek(0); return;
     }
     var si = stepAt(t), step = STEPS[si];
+    if (step.k === 'finale') { gotoStory(GROUPS[GROUPS.length - 1]); return; }
     var gi;
     if (step.k === 'move') gi = GROUP_OF_SI[Math.min(MAPPED.length - 1, step.li)];
     else gi = step.g;
@@ -940,6 +1088,7 @@
     if (mode === 'intro') return;
     playing = false; updatePlayBtn();
     mode = 'overview';
+    setFinale(false);
     hideMoment();
     hideSlides();
     hideStory();
@@ -988,11 +1137,21 @@
       '<div class="end-quote"><p>“어디에 하느님이 계시는지, 찾을 필요가 없습니다. 우리 마음 속 아프고 어둡고 병든 자리에 하느님께서 위로하고 치유해주시고자 먼저 와 계실 것입니다.”</p>' +
       '<span>— ' + esc(META.journalSign) + '</span></div>' +
       '<div class="end-btns"><button type="button" id="btnAgain">↻ 다시 보기</button><button type="button" id="btnCloseEnd">닫기</button></div>' +
-      '<button type="button" class="end-jr-btn" id="btnEndJournal">📖 순례기 전체 읽기</button>';
+      '<button type="button" class="end-jr-btn" id="btnEndJournal">📖 순례기 전체 읽기</button>' +
+      '<button type="button" class="end-jr-btn end-map-btn" id="btnEndMap">🗺 전체 코스 지도 보기</button>';
   }
 
-  function showEnding() { hideSlides(); hideStory(); endingEl.classList.add('show'); endingEl.setAttribute('aria-hidden', 'false'); }
-  function hideEnding() { endingEl.classList.remove('show'); endingEl.setAttribute('aria-hidden', 'true'); }
+  function showEnding() { hideSlides(); hideStory(); endingEl.classList.add('show'); endingEl.setAttribute('aria-hidden', 'false'); document.body.classList.add('end-open'); }
+  function hideEnding() { endingEl.classList.remove('show'); endingEl.setAttribute('aria-hidden', 'true'); document.body.classList.remove('end-open'); }
+
+  // 엔딩 카드에서 '전체 코스 지도 보기' — 피날레 장면을 일시정지 상태로 다시 연다
+  function showFinaleFromEnding() {
+    hideEnding(); closeSheets();
+    if (mode === 'intro') return;
+    if (mode === 'overview') { mode = 'timeline'; btnOverview.classList.remove('on'); }
+    playing = false; updatePlayBtn();
+    seek(STEPS_START[FINALE_STEP.idx] + 0.05);
+  }
 
   // ─────────────────────────── 라이트박스 ───────────────────────────
   function openLightbox(n) {
@@ -1462,6 +1621,7 @@
     if (e.target.id === 'btnAgain') { hideEnding(); seek(0); playing = true; lastTs = 0; updatePlayBtn(); bgmPlay(); }
     else if (e.target.id === 'btnCloseEnd') { hideEnding(); }
     else if (e.target.id === 'btnEndJournal') { openJournal(null); }
+    else if (e.target.id === 'btnEndMap') { showFinaleFromEnding(); }
     else if (e.target === endingEl) { hideEnding(); }
   });
 
@@ -1490,6 +1650,11 @@
   document.addEventListener('drop', function (e) {
     e.preventDefault();
     if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) handlePicked(e.dataTransfer.files);
+  });
+
+  // 피날레 도중 화면 크기가 바뀌면(전체화면 전환·회전) 전체 코스가 잘리지 않게 다시 맞춘다
+  map.on('resize', function () {
+    if (mode === 'timeline' && curStep >= 0 && STEPS[curStep] && STEPS[curStep].k === 'finale') finaleCam(true);
   });
 
   // 지도 조작하면 재생 일시정지 (jumpTo 로도 발생하는 rotatestart 는 쓰지 않는다)
@@ -1587,6 +1752,7 @@
     resyncStyle();
 
     buildMarkers();
+    buildFinaleHubs();
     buildDaysSheet();
     buildListSheet();
     buildJournal();
@@ -1631,6 +1797,10 @@
         bgmReadyState: bgmEl ? bgmEl.readyState : null,
         bgmBlocked: bgmBlocked,
         bgmError: (bgmEl && bgmEl.error) ? (bgmEl.error.code + ' ' + (bgmEl.error.message || '')) : '',
+        finale: finaleOn, finaleShown: finaleEl ? finaleEl.classList.contains('show') : false,
+        finaleStepIdx: FINALE_STEP.idx, finaleStart: Math.round(STEPS_START[FINALE_STEP.idx] * 100) / 100, finaleDur: FINALE_DUR,
+        finLayers: (function () { try { return map.getLayer('fin-core') ? map.getLayoutProperty('fin-core', 'visibility') : 'missing'; } catch (e) { return 'err'; } })(),
+        finHubs: finHubs.length,
         cinema: document.body.classList.contains('cinema-mode'),
         ctrlShow: document.body.classList.contains('ctrl-show'),
         autoHidden: document.body.classList.contains('auto-hidden'),
@@ -1647,6 +1817,8 @@
     bgm: bgmToggle, bgmPlay: bgmPlay, bgmStop: bgmStop,
     cinema: enterCinema, exitCinema: exitCinema, wake: wakeControls,
     photo: gotoPhoto, story: gotoStory, afterStory: gotoAfterStory,
+    finale: showFinaleFromEnding, finaleStep: FINALE_STEP.idx, finaleAt: STEPS_START[FINALE_STEP.idx], finaleBounds: FIN_BOUNDS,
+    hubs: FINALE_HUBS, finHubs: function () { return finHubs; },
     info: curOverlayInfo, groupOf: function (k) { return GROUP_BY_KEY[k]; },
     groups: GROUPS, steps: STEPS, starts: STEPS_START, map: map, data: D
   };
